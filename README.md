@@ -11,7 +11,7 @@ npm ci
 npm run dev -- -H 127.0.0.1
 ```
 
-Open http://127.0.0.1:3000. With no Supabase URL, development mode seeds Anantam and seven fictional users on first use. The demo is single-process, local only, with role switching instead of real authentication. Use fake photos and phone numbers only. To start clean, stop the server and move the ignored .local/demo.json to a backup location. Production disables demo access.
+Open http://127.0.0.1:3000. Choose Log in for an existing account or Sign up for a new one. Both use an email code and no password. In development without Supabase, choose Explore demo. This seeds Anantam and seven fictional users on first use. The demo is single-process, local only, with role switching instead of real authentication. Use fake photos and phone numbers only. To start clean, stop the server and move the ignored .local/demo.json to a backup location. Production disables demo access.
 
 ## Rehearse
 

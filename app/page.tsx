@@ -18,6 +18,7 @@ function Form({submit,children}:{submit:(v:any)=>any,children:React.ReactNode}){
 export default function Home(){
  const [token,T]=useState(''),[events,E]=useState<R[]>([]),[event,V]=useState(''),[data,D]=useState<R>({}),[me,M]=useState<R>({})
  const [tab,B]=useState('Board'),[modal,O]=useState(''),[error,F]=useState(''),[busy,W]=useState(false),[email,H]=useState(''),[ready,Y]=useState(false)
+ const [authMode,setAuthMode]=useState<'login'|'signup'|null>(null),[authReady,setAuthReady]=useState(false)
  const [draft,A]=useState<R[]>([]),[answer,Q]=useState<R>({}),[selected,S]=useState(''),[filter,L]=useState('All'),[install,I]=useState<any>(),[dark,K]=useState(false),[link,J]=useState(''),[recording,G]=useState(false),[search,U]=useState('')
  const recorder=useRef<MediaRecorder|null>(null)
  const ev=events.find(e=>e.id===event),role=data.member?.status==='approved'?data.member.role:'',manager=['lead','organiser'].includes(role),org=role==='organiser'
@@ -35,8 +36,9 @@ export default function Home(){
  useEffect(()=>{
   const p=new URLSearchParams(location.search);V(p.get('event')||'');J(p.get('join')||'')
   K(localStorage.theme==='dark')
-  if(demo)T(sessionStorage.role||'demo0')
-  const sub=client?.auth.onAuthStateChange((_,s)=>{T(s?.access_token||'');if(!s){D({});M({});E([]);H('')}})
+  if(demo)T(sessionStorage.role||'')
+  if(!client)setAuthReady(true)
+  const sub=client?.auth.onAuthStateChange((_,s)=>{T(s?.access_token||'');setAuthReady(true);if(!s){D({});M({});E([]);H('');Y(false);setAuthMode(null)}})
   if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{})
   const offer=(e:Event)=>{e.preventDefault();I(e)};window.addEventListener('beforeinstallprompt',offer)
   return ()=>{sub?.data.subscription.unsubscribe();window.removeEventListener('beforeinstallprompt',offer)}
@@ -77,17 +79,41 @@ export default function Home(){
  const crew=!!data.directory
  return <div className={dark?'app dark':'app'}>
  <header><div className="wrap row"><b className="logo"><i><Ticket/></i>CrewPass</b><div className="actions">
- {demo&&<select aria-label="Demo role" className="compact" value={token} onChange={e=>{sessionStorage.role=e.target.value;T(e.target.value);D({});M({});B('Board');open()}}>{labels.map((x,i)=><option key={x} value={'demo'+i}>Demo · {x}</option>)}</select>}
+ {demo&&token&&<select aria-label="Demo role" className="compact" value={token} onChange={e=>{sessionStorage.role=e.target.value;T(e.target.value);D({});M({});B('Board');open()}}>{labels.map((x,i)=><option key={x} value={'demo'+i}>Demo · {x}</option>)}</select>}
  <button title="Install" onClick={()=>install?install.prompt():open('Install CrewPass')}><Download/></button><button title="Theme" onClick={()=>{localStorage.theme=dark?'light':'dark';K(!dark)}}>{dark?<Sun/>:<Moon/>}</button>
  {crew&&<button title="Notifications" onClick={()=>open('Notifications')}><Bell/>{notes.length>0&&<em>{notes.length}</em>}</button>}
- {client&&token&&<button title="Sign out" onClick={()=>{open();client.auth.signOut()}}><LogOut/></button>}</div></div></header>
+ {token&&<button title={demo?"Exit demo":"Sign out"} onClick={()=>{open();if(demo){sessionStorage.removeItem("role");T("");D({});M({});E([]);Y(false);B("Board")}else if(client)work(async()=>{const {error}=await client!.auth.signOut();if(error)throw error})}}><LogOut/></button>}</div></div></header>
  {busy&&<div className="loading"/>}
  {error&&<button className="error" onClick={()=>F('')}>{error}<X/></button>}
  <main className="wrap">
- {!token?<section className="panel narrow"><h1>Welcome to CrewPass</h1>{client?<Form submit={v=>work(async()=>{
-  const x=email?await client!.auth.verifyOtp({email,token:v.code,type:'email'}):await client!.auth.signInWithOtp({email:v.email})
-  if(x.error)throw x.error;if(!email)H(v.email)
- })}>{email?<label>Code sent to {email}<input key="otp" name="code" required inputMode="numeric" autoComplete="one-time-code"/></label>:<label>Email address<input key="email" type="email" required name="email" placeholder="you@college.edu"/></label>}<button className="primary">{email?'Verify code':'Email me a code'}<ArrowRight/></button>{email&&<button type="button" onClick={()=>H('')}>Change email</button>}</Form>:<p>{demo?'Opening demo…':'Configure Supabase to sign in.'}</p>}</section>:
+  {!authReady?<section className="panel narrow" aria-live="polite">Checking your session...</section>:!token?
+ <section className="panel narrow auth-welcome" aria-labelledby="auth-title">
+ <div>
+ <span className="auth-eyebrow">YOUR EVENT WORKSPACE</span>
+ <h1 id="auth-title">{email?'Check your email':authMode==='login'?'Log in to CrewPass':authMode==='signup'?'Create your CrewPass account':'Welcome to CrewPass'}</h1>
+ <p>{email?`Enter the one-time code sent to ${email}.`:authMode?'Use an email code to continue. No password needed.':'Plan tasks, coordinate your crew, and check in attendees in one place.'}</p>
+ </div>
+ {!authMode?<div className="auth-choices">
+ <button className="primary" type="button" onClick={()=>{F('');setAuthMode('login')}}>Log in<ArrowRight/></button>
+ <button className="soft" type="button" onClick={()=>{F('');setAuthMode('signup')}}>Sign up</button>
+ </div>:<><Form submit={v=>work(async()=>{
+  if(!client)return
+  if(email){
+   const {error}=await client.auth.verifyOtp({email,token:String(v.code).trim(),type:'email'})
+   if(error)throw error
+  }else{
+   const address=String(v.email).trim()
+   const {error}=await client.auth.signInWithOtp({email:address,options:{shouldCreateUser:authMode==='signup'}})
+   if(error)throw error
+   H(address)
+  }
+ })}>
+ {email?<label>One-time code<input key="otp" name="code" required inputMode="numeric" autoComplete="one-time-code" autoFocus/></label>:<label>Email address<input key="email" type="email" required name="email" autoComplete="email" placeholder="you@college.edu" autoFocus/></label>}
+ <button className="primary" disabled={busy||!client}>{email?'Verify code':'Email me a code'}<ArrowRight/></button>
+ {!client&&<small>Live email sign-in is not connected here.</small>}
+ </Form><button className="auth-back" type="button" disabled={busy} onClick={()=>{F('');if(email)H('');else setAuthMode(null)}}>{email?'Change email':'Back'}</button></>}
+ {demo&&<div className="auth-demo"><small>Try CrewPass with fictional event data.</small><button type="button" onClick={()=>{F('');setAuthMode(null);sessionStorage.role='demo0';T('demo0')}}>Explore demo<ArrowRight/></button></div>}
+ </section>:
  <>{ready&&<div className="row picker"><select aria-label="Choose event" value={event} onChange={e=>choose(e.target.value)}>{!events.length&&<option>Your events</option>}{events.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select><button onClick={()=>open('Create event')}><Plus/>New event</button></div>}
  {ev&&<section className="hero"><div className="art"/><div className="relative"><small>{role||'Event'} · {new Date(ev.date).toLocaleDateString('en-IN',{weekday:'long'})}</small><h1>{ev.name}</h1><div className="actions"><span><CalendarDays/>{new Date(ev.date).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}</span><span><MapPin/>{ev.venue}</span></div></div>
  {crew&&<div className="progress"><div className="row"><b>{tasks.filter(t=>t.status==='done').length} / {tasks.length} tasks done</b><span>{members.length} crew</span></div><progress max={tasks.length||1} value={tasks.filter(t=>t.status==='done').length}/></div>}</section>}

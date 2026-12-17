@@ -100,3 +100,12 @@ nav button{flex-direction:column;font-size:12px;gap:3px;padding:8px}
 .panel{padding:17px}
 input,textarea{font-size:16px}
 }
+
+.auth-welcome{padding:clamp(22px,5vw,34px);margin-top:clamp(24px,7vh,72px);gap:14px}
+.auth-welcome h1{font-size:clamp(29px,6vw,40px);margin:10px 0}
+.auth-welcome p{margin:0}
+.auth-eyebrow{color:var(--accent);font-size:11px;font-weight:750;letter-spacing:.12em}
+.auth-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.auth-welcome form{margin:0}
+.auth-back{justify-self:start}
+.auth-demo{border-top:1px solid var(--edge);padding-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
