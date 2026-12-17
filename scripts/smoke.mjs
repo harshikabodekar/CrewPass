@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict'
+import sharp from 'sharp'
+import {randomUUID} from 'node:crypto'
+const api=async(role,action,data={},expect=200)=>{
+ const r=await fetch('http://127.0.0.1:3000/api',{method:'POST',headers:{Authorization:'Bearer demo'+role,'Content-Type':'application/json'},body:JSON.stringify({action,...data})})
+ const x=await r.json()
+ assert.equal(r.status,expect,JSON.stringify(x).slice(0,150))
+ return x
+}
+const profile={name:'Test Person',phone:'0000000000'}
+const {id:event}=await api(0,'create',{...profile,title:randomUUID(),venue:'Hall',date:'2030-01-01',methods:['any']})
+await api(3,'join',{event,...profile})
+const pending=await api(3,'state',{event})
+assert.ok(!pending.directory)
+const grant={event,id:pending.member.id,role:'gate',team:'Gate',designation:'Scanner'}
+await api(3,'approve',grant,400)
+await api(0,'approve',grant)
+const image='data:image/jpeg;base64,'+(await sharp({create:{width:10,height:10,channels:3,background:'blue'}}).jpeg().toBuffer()).toString('base64')
+await api(4,'register',{event,image,name:'Test Guest',consent:false},400)
+await api(4,'register',{event,image,name:'Test Guest',consent:true})
+const {token}=await api(4,'pass',{event})
+await api(4,'scan',{event,token},400)
+assert.equal((await api(3,'scan',{event,token:token+'x'})).result,'invalid')
+const pair=await Promise.all([1,2].map(()=>api(3,'scan',{event,token})))
+assert.deepEqual(pair.map(x=>x.result).sort(),['admitted','duplicate'])
+console.log('Crew approval, consent, role restrictions, tampering and simultaneous scans passed')
