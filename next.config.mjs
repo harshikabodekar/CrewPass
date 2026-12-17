@@ -1,1 +1,1 @@
-export default {devIndicators:false,serverExternalPackages:['@google/genai'],output:'standalone'}
+export default {devIndicators:false,serverExternalPackages:['@google/genai']}
