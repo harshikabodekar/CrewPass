@@ -8,7 +8,7 @@ const api=async(role,action,data={},expect=200)=>{
  return x
 }
 const profile={name:'Test Person',phone:'0000000000'}
-const {id:event}=await api(0,'create',{...profile,title:randomUUID(),venue:'Hall',date:'2030-01-01',methods:['any']})
+const {id:event}=await api(0,'create',{...profile,title:randomUUID(),venue:'Hall',date:'2030-01-01',methods:['any'],teamNames:'Gate, Stage'})
 await api(3,'join',{event,...profile})
 const pending=await api(3,'state',{event})
 assert.ok(!pending.directory)

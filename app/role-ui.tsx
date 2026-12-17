@@ -1,5 +1,6 @@
 'use client'
 import {useEffect,useState} from 'react'
+import {CalendarDays,MapPin} from 'lucide-react'
 export const loginRoles=[
  ['attendee','Participant','Live schedule and entry pass'],
  ['lead','Lead','Assign work and manage your team'],
@@ -17,10 +18,10 @@ export function Timeline({slots,edit}:{slots:Slot[],edit?:(s:Slot)=>void}){
  const next=ordered.find(s=>Date.parse(s.starts_at)>now)
  const time=(x:string)=>new Date(x).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'numeric',minute:'2-digit'})
  const day=(x:string)=>new Date(x).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',month:'short',day:'numeric'})
- const card=(s:Slot)=><><b>{s.title}</b><small>{s.team} · {s.venue}</small><small>{day(s.starts_at)} · {time(s.starts_at)}–{time(s.ends_at)} IST</small></>
+ const card=(s:Slot)=><div className="slot-info"><b>{s.title}</b><small><MapPin aria-hidden="true"/>{s.venue} · {s.team}</small><small><CalendarDays aria-hidden="true"/>{day(s.starts_at)} · {time(s.starts_at)}–{time(s.ends_at)} IST</small></div>
  return <section className="panel role-timeline"><h2>Live event schedule</h2><p>Automatically refreshed while this dashboard is open.</p>
  {!ordered.length?<p>No schedule has been published yet.</p>:<>
- <div className="role-metrics"><article><span className="tag">Happening now</span>{live.length?live.map(s=><div key={s.id}>{card(s)}</div>):<p>No session live right now.</p>}</article>
- <article><span className="tag">Up next</span>{next?<div>{card(next)}</div>:<p>No upcoming session.</p>}</article></div>
+ <div className="role-metrics"><article><span className="tag schedule-live">Happening now</span>{live.length?live.map(s=><div key={s.id}>{card(s)}</div>):<p>No session live right now.</p>}</article>
+ <article><span className="tag schedule-next">Up next</span>{next?<div>{card(next)}</div>:<p>No upcoming session.</p>}</article></div>
  <h3>Full timeline</h3><ol>{ordered.map(s=><li key={s.id}>{card(s)}{edit&&<button onClick={()=>edit(s)}>Edit {s.title}</button>}</li>)}</ol></>}</section>
 }

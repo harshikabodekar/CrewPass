@@ -13,7 +13,7 @@ function save(data:Row){
 }
 function load():Row{
  if(!existsSync(path))save({...seed(),secret:randomBytes(32).toString('hex')})
- const data=JSON.parse(readFileSync(path,'utf8'));const fixture=seed();data.schedule_items??=fixture.schedule_items;if(!data.profiles.some((p:Row)=>p.id==='demo7')){data.profiles.push(fixture.profiles[7]);data.memberships.push(fixture.memberships[7])}return data
+ const data=JSON.parse(readFileSync(path,'utf8'));const fixture=seed();data.schedule_items??=fixture.schedule_items;data.expense_entries??=[];data.team_reviews??=[];data.coordinator_team_requests??=[];if(!data.profiles.some((p:Row)=>p.id==='demo7')){data.profiles.push(fixture.profiles[7]);data.memberships.push(fixture.memberships[7])}return data
 }
 export function key(){
  const secret=demo?load().secret:process.env.PASS_SECRET
@@ -32,6 +32,7 @@ export async function insert(table:string,items:Row[]){
  if(demo){
   const d=load()
   if(['memberships','registrations'].includes(table)&&batch.some(x=>d[table].some((y:Row)=>matches(y,{event:(x as Row).event,user:(x as Row).user}))))throw Error('Already registered')
+  if(table==='coordinator_team_requests'&&batch.some(x=>d[table].some((r:Row)=>r.event===(x as Row).event&&r.user===(x as Row).user&&['pending','approved'].includes(r.status))))throw Error('Only one pending or approved second team is allowed.')
   d[table].push(...batch);save(d)
  }else if((await admin().from(table).insert(batch)).error)throw Error('Could not save '+table)
  return batch[0].id
