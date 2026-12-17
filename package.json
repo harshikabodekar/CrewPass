@@ -5,7 +5,9 @@
     "dev": "next dev --webpack",
     "build": "next build --webpack",
     "start": "next start",
-    "test": "node --test tests/*.mjs"
+    "test": "node --test tests/*.mjs",
+    "postinstall": "node scripts/prepare.mjs",
+    "gemini": "npm install --no-save @google/genai@1"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.110.9",
