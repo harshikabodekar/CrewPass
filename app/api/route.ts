@@ -7,6 +7,12 @@ import {hasEmailOtp} from '../../lib/auth.mjs'
 const str=(s:unknown,n=120)=>typeof s==='string'?s.trim().slice(0,n):''
 function check(ok:unknown,msg='Access denied'):asserts ok{if(!ok)throw Error(msg)}
 const required=(s:unknown)=>{const v=str(s);check(v,'Complete all required fields');return v}
+async function entrySummary(event:string){
+ if(demo){const data=await rows('registrations',{event});return {registered:data.length,admitted:data.filter(r=>r.admitted_at).length}}
+ const db=admin();const [all,checked]=await Promise.all([db.from('registrations').select('id',{head:true,count:'exact'}).eq('event',event),db.from('registrations').select('id',{head:true,count:'exact'}).eq('event',event).not('admitted_at','is',null)]);
+ if(all.error||checked.error)throw Error('Could not load entry counts')
+ return {registered:all.count??0,admitted:checked.count??0}
+}
 async function photo(path:string){
  if(demo)return path
  if(!path)return null
@@ -20,7 +26,7 @@ export async function POST(req:Request){
   const token=req.headers.get('authorization')?.slice(7)||''
   let user=token,email=''
   if(demo){
-   check(['localhost','127.0.0.1'].includes(new URL(req.url).hostname)&&/^demo[0-6]$/.test(user))
+   check(['localhost','127.0.0.1'].includes(new URL(req.url).hostname)&&/^demo[0-7]$/.test(user))
    email=user+'@example.test'
   }else{
    const {data}=await admin().auth.getUser(token)
@@ -47,6 +53,14 @@ async function run(b:any,user:string,email:string){
   if(me)await update('profiles',{id:user},values)
   else await insert('profiles',[{id:user,...values}])
  }
+ if(action==='profile'){
+  const full_name=required(b.name),phone=str(b.phone,18)
+  check(full_name.split(/\s+/).length>=2,'Include your surname')
+  check(!phone||/^\+?\d{7,15}$/.test(phone),'Enter a valid phone number')
+  const values={full_name,email,phone}
+  if(me)await update('profiles',{id:user},values);else await insert('profiles',[{id:user,...values}])
+  return {me:{id:user,...values}}
+ }
  if(action==='create'){
   const methods:string[]=b.methods.filter((v:string)=>['college','organisation','any'].includes(v))
   const domains=str(b.domains,500).toLowerCase().split(/[, ]+/).filter(Boolean)
@@ -59,7 +73,7 @@ async function run(b:any,user:string,email:string){
  }
  if(action==='list'){
   const ids=[...new Set([...mine.map(m=>m.event),...(event?[required(event)]:[])])]
-  return {events:(await Promise.all(ids.map(id=>rows('events',{id})))).flat(),me}
+  return {events:(await Promise.all(ids.map(id=>rows('events',{id})))).flat(),me:{...me,email},memberships:mine.map(({event,role,status})=>({event,role,status}))}
  }
  const ev=(await rows('events',{id:required(event)}))[0]
  check(ev,'Unknown event link')
@@ -67,7 +81,7 @@ async function run(b:any,user:string,email:string){
  if(action==='join'){
   check(!member,'You already joined')
   await profile(true)
-  return insert('memberships',[{user,event,role:'volunteer',status:'pending',designation:'Volunteer',team:'Core'}]).then(()=>({ok:true}))
+  return insert('memberships',[{user,event,role:'volunteer',status:'pending',designation:b.requestedRole==='lead'?'Requested role: Lead':b.requestedRole==='coordinator'?'Requested role: Coordinator':'Volunteer',team:'Core'}]).then(()=>({ok:true}))
  }
  const reg=async()=> (await rows('registrations',{event,user}))[0]
  if(action==='register'){
@@ -90,8 +104,16 @@ async function run(b:any,user:string,email:string){
  }
  const role=member?.status==='approved'?member.role:''
  const manager=['organiser','lead'].includes(role)
- const crew=['organiser','lead','volunteer','gate'].includes(role)
- if(action==='state'&&!crew)return {member,registered:!!await reg(),user}
+ const crew=['organiser','lead','coordinator','volunteer','gate'].includes(role)
+ if(action==='state'&&!crew)return {member,registered:!!await reg(),user,schedule:role==='attendee'?await rows('schedule_items',{event}):[]}
+ if(action==='schedule_save'){
+  check(role==='organiser')
+  const starts=new Date(b.starts_at),ends=new Date(b.ends_at)
+  check(Number.isFinite(+starts)&&Number.isFinite(+ends)&&ends>starts,'End time must be after start time')
+  const slot={title:required(b.title),team:required(b.team),venue:required(b.venue),starts_at:starts.toISOString(),ends_at:ends.toISOString()}
+  if(b.id)await update('schedule_items',{event,id:required(b.id)},slot);else await insert('schedule_items',[{event,...slot}])
+  return {ok:true}
+ }
  if(action==='pass'){
   const r=await reg()
   check(role==='attendee'&&r?.selfie_path)
@@ -120,15 +142,15 @@ async function run(b:any,user:string,email:string){
  }
  const members=(await rows('memberships',{event})).filter(m=>m.role!=='attendee'&&(m.status==='approved'||role==='organiser'&&m.status==='pending'))
  if(action==='approve'){
-  check(role==='organiser'&&['lead','volunteer','gate'].includes(b.role))
+  check(role==='organiser'&&['lead','coordinator','volunteer','gate'].includes(b.role))
   await update('memberships',{event,id:required(b.id),status:'pending'},{role:b.role,team:required(b.team),designation:required(b.designation),status:'approved'})
   return
  }
  const approved=members.filter(m=>m.status==='approved')
  if(action==='assign'){
-  check(manager&&Array.isArray(b.tasks)&&b.tasks.length>0&&b.tasks.length<=40)
+  check(manager&&(!b.leadOnly||role==='organiser')&&Array.isArray(b.tasks)&&b.tasks.length>0&&b.tasks.length<=40)
   const batch=b.tasks.map((t:any)=>{
-   check(approved.some(m=>m.user===t.assignee)||(!t.assignee&&role==='organiser'&&b.plan),'Choose an approved owner')
+   check(approved.some(m=>m.user===t.assignee&&(!b.leadOnly||m.role==='lead'))||(!b.leadOnly&&!t.assignee&&role==='organiser'&&b.plan),b.leadOnly?'Choose an approved lead':'Choose an approved owner')
    return {event,title:required(t.title),description:str(t.description,800),team:required(t.team),assignee:t.assignee||null,due_at:new Date(t.due_at).toISOString(),status:'assigned'}
   })
   await insert('tasks',batch)
@@ -152,7 +174,10 @@ async function run(b:any,user:string,email:string){
   const p=(await rows('profiles',{id:m.user}))[0]
   return {...m,name:p.full_name,phone:p.phone}
  }))
- if(action==='state')return {user,member,directory,tasks,messages:await rows('messages',{event})}
+ if(action==='state'){
+  const entry=role==='organiser'?await entrySummary(event):undefined
+  return {user,member,directory,tasks,messages:await rows('messages',{event}),entry,schedule:role==='organiser'?await rows('schedule_items',{event}):undefined}
+ }
  check(action==='ask'||action==='plan'&&role==='organiser'||['voice','nudge'].includes(action)&&manager)
  return suggest(b,ev,tasks,directory.filter(m=>m.status==='approved').map(({user,name,team,designation})=>({user,name,team,designation}))).catch(err=>{
   if(demo&&!process.env.GEMINI_API_KEY)throw err

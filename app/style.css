@@ -109,3 +109,12 @@ input,textarea{font-size:16px}
 .auth-welcome form{margin:0}
 .auth-back{justify-self:start}
 .auth-demo{border-top:1px solid var(--edge);padding-top:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+
+/* Role and account workflows */
+.role-choice-grid,.role-metrics,.workspace-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(142px,1fr));gap:10px}
+.role-choice-set{margin:0;padding:0;border:0;min-width:0}.role-choice-set legend{font-weight:700;margin-bottom:.6rem}.role-choice-set>small{display:block;margin-top:.7rem}
+.role-choice-grid label{display:flex;align-items:flex-start;flex-direction:row;gap:8px;padding:10px;border:1px solid #9490bd78;border-radius:12px;cursor:pointer}.role-choice-grid label.chosen{outline:2px solid #766aff;outline-offset:-2px}.role-choice-grid input[type=radio]{width:auto;margin:3px 0 0;accent-color:#6354e5}.role-choice-grid small,.role-timeline small{display:block;margin-top:3px}
+.signin-strip{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid #7f74eb66;border-radius:14px;padding:12px 15px;margin:14px 0;background:#7365e414}.signin-strip p{margin:2px 0}.workspace-home{margin:14px 0}.workspace-links{margin:12px 0}.workspace-links button{text-align:left;width:100%}
+.role-metrics article{border:1px solid #9490bd70;border-radius:12px;padding:11px;min-width:0}.role-metrics article>div{margin-top:8px}.role-timeline{margin-top:14px}.role-timeline ol{padding:0;list-style:none}.role-timeline li{border-top:1px solid #9490bd70;padding:9px 0}.role-timeline li button{margin-top:6px}.settings-actions{display:grid;gap:10px}
+header .actions{flex-wrap:wrap;justify-content:flex-end}.account-action{font-size:13px}
+@media(max-width:520px){header .wrap{align-items:flex-start}.role-choice-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.workspace-home .heading{flex-wrap:wrap}.signin-strip{overflow-wrap:anywhere}}

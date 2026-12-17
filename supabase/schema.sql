@@ -1,7 +1,7 @@
 begin;
 create table profiles(id uuid primary key references auth.users, full_name text not null, phone text, email text not null);
 create table events(id uuid primary key, name text not null, date date not null, venue text not null, verification_methods text[] not null, allowed_email_domains text[] not null, teams text[] default '{}');
-create table memberships(id uuid primary key,event uuid references events not null, "user" uuid references profiles not null, role text check(role in ('organiser','lead','gate','volunteer','attendee')), designation text, team text, status text check(status in ('pending','approved','rejected')),unique(event,"user"));
+create table memberships(id uuid primary key,event uuid references events not null, "user" uuid references profiles not null, role text check(role in ('organiser','lead','coordinator','gate','volunteer','attendee')), designation text, team text, status text check(status in ('pending','approved','rejected')),unique(event,"user"));
 create table tasks(id uuid primary key,event uuid references events not null,team text,title text not null,description text,assignee uuid references profiles,due_at timestamptz,status text check(status in ('assigned','accepted','stuck','done')));
 create table messages(id uuid primary key,event uuid references events,task uuid references tasks,author uuid references profiles,body text,created_at timestamptz default now());
 create table registrations(id uuid primary key,event uuid references events not null,"user" uuid references profiles not null,method text,selfie_path text,consent_at timestamptz not null,admitted_at timestamptz,unique(event,"user"));
@@ -35,4 +35,9 @@ begin
 end $$;
 revoke execute on function admit from public,anon,authenticated;
 grant execute on function admit to service_role;
+create table if not exists public.schedule_items(id uuid primary key,event uuid not null references public.events(id),title text not null,team text not null,venue text not null,starts_at timestamptz not null,ends_at timestamptz not null check(ends_at>starts_at));
+create index if not exists schedule_items_event_idx on public.schedule_items(event,starts_at);
+alter table public.schedule_items enable row level security;
+revoke all on table public.schedule_items from anon,authenticated;
+grant select,insert,update,delete on table public.schedule_items to service_role;
 commit;

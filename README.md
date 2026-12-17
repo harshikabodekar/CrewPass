@@ -11,7 +11,7 @@ npm ci
 npm run dev -- -H 127.0.0.1
 ```
 
-Open http://127.0.0.1:3000. Choose Log in for an existing account or Sign up for a new one. Both use an email code and no password. In development without Supabase, choose Explore demo. This seeds Anantam and seven fictional users on first use. The demo is single-process, local only, with role switching instead of real authentication. Use fake photos and phone numbers only. To start clean, stop the server and move the ignored .local/demo.json to a backup location. Production disables demo access.
+Open http://127.0.0.1:3000. Choose Participant, Lead, Coordinator or Organizer before logging in or signing up. This selection never assigns permissions. Organizers can manage assignments and publish the event schedule; participants see Now, Up next and the event timeline. Profile and Settings are in the signed-in header. For a separate, loopback-only demo even when Supabase is set up, run `npm run demo` and open http://127.0.0.1:3101. Select a role and choose Explore demo. Use demo@crewpass.test / CrewPassDemo! for any role. These credentials are for the fictional local demo only. This seeds Anantam and seven fictional users on first use. The demo is single-process, local only, with role switching instead of real authentication. Use fake photos and phone numbers only. To start clean, stop the server and move the ignored .local/demo.json to a backup location. Production disables demo access.
 
 ## Rehearse
 
@@ -24,7 +24,7 @@ Open http://127.0.0.1:3000. Choose Log in for an existing account or Sign up for
 
 ## Connect real services
 
-- Create a dedicated Supabase project. Run supabase/schema.sql once in SQL Editor. Enable email confirmation and set the email templates to include {{ .Token }} for numeric codes. Configure custom SMTP before group testing. Use separate accounts for each role.
+- Create a dedicated Supabase project. Run supabase/schema.sql once for a new database. For an existing CrewPass database, apply supabase/migrations/20261217_roles_schedule.sql before using the new dashboards. Enable email confirmation and set the email templates to include {{ .Token }} for numeric codes. Configure custom SMTP before group testing. Use separate accounts for each role.
 - Copy .env.example to .env.local. Fill in the project URL, public anon key, service role key, and a unique PASS_SECRET from a secure random generator with at least 32 random bytes. Share the same secret across service instances. Never expose the service key, Gemini key or signing secret to the browser.
 - Run `npm ci` to install the official Google SDK with the rest of the dependencies. Set GEMINI_API_KEY and GEMINI_MODEL to an enabled model supporting audio and JSON. Restart the server. Event tasks, crew names and recordings used in an AI request go to Gemini. Phone fields and selfies are excluded. Avoid entering private data in task text.
 - The server verifies Supabase sessions. Direct reads are limited by row-level policies. Private selfies are served by short-lived signed URLs. Schedule `node scripts/cleanup.mjs --apply` daily with server environment variables after events end in India. Without --apply it reports affected events only. This job must be configured by the operator. It retains entry logs. Set an appropriate retention policy for remaining records.
