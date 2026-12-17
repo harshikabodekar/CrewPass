@@ -30,6 +30,12 @@ Open http://127.0.0.1:3000. Choose Log in for an existing account or Sign up for
 - The server verifies Supabase sessions. Direct reads are limited by row-level policies. Private selfies are served by short-lived signed URLs. Schedule `node scripts/cleanup.mjs --apply` daily with server environment variables after events end in India. Without --apply it reports affected events only. This job must be configured by the operator. It retains entry logs. Set an appropriate retention policy for remaining records.
 - Review data consent, request limits, email delivery, backup and gate staffing before real admissions. Phone OTP, approved lists and invitation codes are future features. Budget and payments are outside this build.
 
+### Google sign-in (optional)
+
+Enable Google in Supabase Auth for CrewPass. Create a Web application OAuth client in Google Auth Platform, add the Supabase provider callback under Authorized redirect URIs, and enter the ID and secret in Supabase only. Add your app origin to the Google client's allowed origins and configure its URL in Supabase Auth URL Configuration. For development, keep the same local host and port throughout (e.g. http://127.0.0.1:3100). Make sure the redirect allow list covers that origin and any invitation query parameters, not arbitrary sites.
+
+Google sign-in does not require a mail sender. Attendee registration still needs an email-code session and any required email domain, and joining crew still needs approval.
+
 ## Check and deploy
 
 `npm test` runs signature and expiry tests. GitHub Actions also builds the app, tests a disposable PostgreSQL schema with stand-ins for Supabase infrastructure, and uses a clean local demo for API and Chrome checks. The smoke and browser scripts write fixture records. Only use them in a disposable demo. These tests do not use real credentials.

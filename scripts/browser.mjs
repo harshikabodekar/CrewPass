@@ -11,6 +11,7 @@ try{
  const role=value=>page.getByLabel('Demo role').selectOption(value)
  const visible=text=>page.getByText(text,{exact:true}).first().waitFor()
  await visible('Welcome to CrewPass')
+ assert.equal(await page.getByRole('button',{name:'Continue with Google'}).isDisabled(),true)
  await button('Log in')
  await visible('Log in to CrewPass')
  assert.equal(await page.getByRole('button',{name:'Email me a code'}).isDisabled(),true)

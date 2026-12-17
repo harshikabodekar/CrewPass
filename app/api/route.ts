@@ -2,6 +2,7 @@ import {admin,admit,demo,insert,key,rows,update} from '../../lib/store'
 import {issue,verify} from '../../lib/pass.mjs'
 import {suggest} from '../../lib/ai'
 import {randomUUID} from 'node:crypto'
+import {hasEmailOtp} from '../../lib/auth.mjs'
 
 const str=(s:unknown,n=120)=>typeof s==='string'?s.trim().slice(0,n):''
 function check(ok:unknown,msg='Access denied'):asserts ok{if(!ok)throw Error(msg)}
@@ -25,6 +26,10 @@ export async function POST(req:Request){
    const {data}=await admin().auth.getUser(token)
    check(data.user?.email_confirmed_at&&data.user.email,'Sign in again')
    user=data.user.id;email=data.user.email
+   if(b.action==='register'){
+    const {data:verified,error}=await admin().auth.getClaims(token)
+    check(!error&&verified?.claims.sub===user&&hasEmailOtp(verified.claims.amr),'To register for a pass, sign out and log in using an email code.')
+   }
   }
   const result=await run(b,user,email)
   return Response.json(result||{ok:true},{headers:{'Cache-Control':'no-store'}})

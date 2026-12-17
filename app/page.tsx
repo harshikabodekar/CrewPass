@@ -3,9 +3,10 @@ import {useEffect,useState,useRef} from 'react'
 import {createClient} from '@supabase/supabase-js'
 import {Ticket,LayoutGrid,Users,ScanLine,Sparkles,Plus,Phone,ArrowRight,CalendarDays,MapPin,Sun,Moon,Mic,Bell,Download,X,Copy,Clock3,MessageCircle,LogOut,Check,Send,AudioLines} from 'lucide-react'
 import {Gate,Pass,Selfie} from './entry'
+import {oauthReturnTo} from '../lib/auth.mjs'
 type R=Record<string,any>
 const url=process.env.NEXT_PUBLIC_SUPABASE_URL
-const client=url?createClient(url,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!):null
+const client=url?createClient(url,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{auth:{flowType:'pkce'}}):null
 const demo=!client&&process.env.NODE_ENV==='development'
 const statuses=['assigned','accepted','stuck','done']
 const labels=['Organiser','Lead','Volunteer','Gate staff','Attendee','Designer','Pending member']
@@ -112,6 +113,11 @@ export default function Home(){
  <button className="primary" disabled={busy||!client}>{email?'Verify code':'Email me a code'}<ArrowRight/></button>
  {!client&&<small>Live email sign-in is not connected here.</small>}
  </Form><button className="auth-back" type="button" disabled={busy} onClick={()=>{F('');if(email)H('');else setAuthMode(null)}}>{email?'Change email':'Back'}</button></>}
+ {!email&&<button className="soft" type="button" disabled={busy||!client} onClick={()=>work(async()=>{
+  if(!client)return
+  const {error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo:oauthReturnTo(location.href)}})
+  if(error)throw error
+ })}>Continue with Google</button>}
  {demo&&<div className="auth-demo"><small>Try CrewPass with fictional event data.</small><button type="button" onClick={()=>{F('');setAuthMode(null);sessionStorage.role='demo0';T('demo0')}}>Explore demo<ArrowRight/></button></div>}
  </section>:
  <>{ready&&<div className="row picker"><select aria-label="Choose event" value={event} onChange={e=>choose(e.target.value)}>{!events.length&&<option>Your events</option>}{events.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select><button onClick={()=>open('Create event')}><Plus/>New event</button></div>}
@@ -119,7 +125,7 @@ export default function Home(){
  {crew&&<div className="progress"><div className="row"><b>{tasks.filter(t=>t.status==='done').length} / {tasks.length} tasks done</b><span>{members.length} crew</span></div><progress max={tasks.length||1} value={tasks.filter(t=>t.status==='done').length}/></div>}</section>}
  {!ev&&ready&&!event&&<section className="panel narrow"><h2>Plan your first event</h2><p>Create an event or open an invitation link.</p><button className="primary" onClick={()=>open('Create event')}>Create event</button></section>}
  {ev&&data.user&&!crew&&(data.registered?<Pass api={api} key={event+token}/>:data.member?.status==='pending'?<section className="panel narrow">Your crew request is awaiting organiser approval.</section>:<section className="panel narrow"><h2>{link==='crew'?'Join the crew':'Get your pass'}</h2>
- {link==='crew'?<Form submit={v=>save('join',v)}>{profile}<button className="primary">Request to join</button></Form>:<Selfie name={me.full_name} save={save} domains={ev.allowed_email_domains}/>}
+ {link==='crew'?<Form submit={v=>save('join',v)}>{profile}<button className="primary">Request to join</button></Form>:<>{!demo&&<small>Attendee passes require email-code login, even if you use Google for crew access.</small>}<Selfie name={me.full_name} save={save} domains={ev.allowed_email_domains}/></>}
  <button onClick={()=>J(link==='crew'?'':'crew')}>{link==='crew'?'Register as attendee':'Join the crew'}</button></section>)}
  {crew&&<><nav>{tabs.map((x,i)=><button key={x} className={tab===x?'active':''} onClick={()=>B(x)}>{x==='Gate'?<ScanLine/>:i===0?<LayoutGrid/>:i===1?<Users/>:<Sparkles/>}{x}{x==='Crew'&&pending.length>0&&<em>{pending.length}</em>}</button>)}</nav>
  {tab==='Board'&&<><div className="row heading"><h2>Task board</h2><div className="actions">{org&&<button className="soft" onClick={()=>open('AI planner')}><Sparkles/>AI planner</button>}{manager&&<button className="primary" onClick={()=>open('New task')}><Plus/>New task</button>}</div></div>
