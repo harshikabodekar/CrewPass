@@ -7,11 +7,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
       - run: npm ci
+      - run: npm install --no-save playwright @google/genai@1
       - run: npm test
       - run: npm run build
       - name: Exercise local demo
@@ -20,3 +21,4 @@ jobs:
           trap 'kill $!' EXIT
           curl --retry 12 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:3000/ > /dev/null
           node scripts/smoke.mjs
+          node scripts/browser.mjs

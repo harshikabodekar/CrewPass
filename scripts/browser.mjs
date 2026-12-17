@@ -1,0 +1,38 @@
+import {chromium} from 'playwright'
+import sharp from 'sharp'
+import assert from 'node:assert/strict'
+const browser=await chromium.launch({channel:'chrome'})
+try{
+ const page=await browser.newPage({viewport:{width:390,height:844}})
+ page.on('pageerror',e=>console.error(e.message))
+ page.setDefaultTimeout(20000)
+ await page.goto('http://127.0.0.1:3000/')
+ const button=name=>page.getByRole('button',{name,exact:true}).click()
+ const role=value=>page.getByLabel('Demo role').selectOption(value)
+ const visible=text=>page.getByText(text,{exact:true}).first().waitFor()
+ await visible('Task board')
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+ await button('AI planner')
+ await page.locator('textarea').fill('College fest')
+ await button('Draft plan')
+ await button('Approve and save')
+ await visible('Prepare event artwork')
+ console.log('Mobile board and planner approval passed')
+ await role('demo4')
+ await visible('Get your pass')
+ const photo=await sharp({create:{width:50,height:50,channels:3,background:'teal'}}).jpeg().toBuffer()
+ await page.locator('input[type=file]').setInputFiles({name:'test.jpg',mimeType:'image/jpeg',buffer:photo})
+ await page.getByRole('checkbox').check()
+ await button('Create my pass')
+ const qr=page.getByAltText('Rotating entry code')
+ await qr.waitFor()
+ const file={name:'gate.png',mimeType:'image/png',buffer:await qr.screenshot()}
+ await role('demo3')
+ await visible('Gate scanner')
+ const scan=()=>page.locator('input[type=file]').setInputFiles(file)
+ await scan()
+ await visible('Admitted · admitted')
+ await scan()
+ await visible('Denied · duplicate')
+ console.log('QR generation, image scanning and duplicate refusal passed')
+}finally{await browser.close()}
