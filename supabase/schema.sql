@@ -1,6 +1,6 @@
 begin;
 create table profiles(id uuid primary key references auth.users, full_name text not null, phone text, email text not null);
-create table events(id uuid primary key, name text not null, date date not null, venue text not null, verification_methods text[] not null, allowed_email_domains text[] not null, teams text[] default '{}');
+create table events(id uuid primary key, name text not null, date date not null, start_time time(0), venue text not null, verification_methods text[] not null, allowed_email_domains text[] not null, teams text[] default '{}');
 create table memberships(id uuid primary key,event uuid references events not null, "user" uuid references profiles not null, role text check(role in ('organiser','lead','coordinator','gate','volunteer','attendee')), designation text, team text, status text check(status in ('pending','approved','rejected')),unique(event,"user"));
 create table tasks(id uuid primary key,event uuid references events not null,team text,title text not null,description text,assignee uuid references profiles,due_at timestamptz,status text check(status in ('assigned','accepted','stuck','done')));
 create table messages(id uuid primary key,event uuid references events,task uuid references tasks,author uuid references profiles,body text,created_at timestamptz default now());

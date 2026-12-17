@@ -1,5 +1,5 @@
 import {admin,admit,demo,insert,key,rows,update} from '../../lib/store'
-import {issue,verify} from '../../lib/pass.mjs'
+import {issueEventPass,verify} from '../../lib/pass.mjs'
 import {suggest} from '../../lib/ai'
 import {randomUUID} from 'node:crypto'
 import {hasEmailOtp} from '../../lib/auth.mjs'
@@ -9,6 +9,7 @@ import {makeProgress,teamList,sameTeam} from '../../lib/team-progress'
 
 const str=(s:unknown,n=120)=>typeof s==='string'?s.trim().slice(0,n):''
 function check(ok:unknown,msg='Access denied'):asserts ok{if(!ok)throw Error(msg)}
+const eventTime=(v:unknown)=>{check(typeof v==='string'&&/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(v),'Enter a valid event start time');return v}
 const required=(s:unknown)=>{const v=str(s);check(v,'Complete all required fields');return v}
 async function entrySummary(event:string){
  if(demo){const data=await rows('registrations',{event});return {registered:data.length,admitted:data.filter(r=>r.admitted_at).length}}
@@ -74,7 +75,7 @@ async function run(b:any,user:string,email:string){
   check(methods.length&&(methods.includes('any')||domains.length),'Choose verification and enter allowed domains')
   check(/^\d{4}-\d\d-\d\d$/.test(b.date),'Check event date')
   await profile(true)
-  const id=await insert('events',[{name:required(b.title),venue:required(b.venue),date:b.date,verification_methods:methods,allowed_email_domains:domains,teams:teamList(['Core',...str(b.teamNames,1800).split(',')]).slice(0,25)}])
+  const id=await insert('events',[{name:required(b.title),venue:required(b.venue),date:b.date,...(b.startTime?{start_time:eventTime(b.startTime)}:{}),verification_methods:methods,allowed_email_domains:domains,teams:teamList(['Core',...str(b.teamNames,1800).split(',')]).slice(0,25)}])
   await insert('memberships',[{user,event:id,role:'organiser',designation:'Organiser',team:'Core',status:'approved'}])
   return {id}
  }
@@ -151,6 +152,10 @@ async function run(b:any,user:string,email:string){
   await update(extraTable,{event,id,status:'pending'},{status:b.decision,decided_by:user,decided_at:new Date().toISOString()})
   return {ok:true}
  }
+ if(action==='event_time_save'){
+  check(role==='organiser')
+  await update('events',{id:event},{start_time:eventTime(b.startTime)});return {ok:true}
+ }
  if(action==='team_add'){
   check(role==='organiser')
   const [team]=teamList([b.team])
@@ -196,7 +201,9 @@ async function run(b:any,user:string,email:string){
  if(action==='pass'){
   const r=await reg()
   check(role==='attendee'&&r?.selfie_path)
-  return issue(event,r.id,key())
+  const pass=issueEventPass(event,r.id,key(),ev.date)
+  const ticket={reference:r.id,name:me?.full_name||'Participant',registered_at:r.consent_at,event_name:ev.name,venue:ev.venue,event_date:ev.date,event_time:ev.start_time||null,admitted:Boolean(r.admitted_at),expired:Date.now()>=pass.expires}
+  return {...(ticket.admitted||ticket.expired?{}:pass),ticket}
  }
  check(crew)
  if(action==='scan'||action==='override'){

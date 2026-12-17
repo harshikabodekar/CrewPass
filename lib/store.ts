@@ -13,7 +13,7 @@ function save(data:Row){
 }
 function load():Row{
  if(!existsSync(path))save({...seed(),secret:randomBytes(32).toString('hex')})
- const data=JSON.parse(readFileSync(path,'utf8'));const fixture=seed();data.schedule_items??=fixture.schedule_items;data.expense_entries??=[];data.team_reviews??=[];data.coordinator_team_requests??=[];if(!data.profiles.some((p:Row)=>p.id==='demo7')){data.profiles.push(fixture.profiles[7]);data.memberships.push(fixture.memberships[7])}return data
+ const data=JSON.parse(readFileSync(path,'utf8'));const fixture=seed();data.schedule_items??=fixture.schedule_items;const demoEvent=data.events.find((e:Row)=>e.id===fixture.events[0].id);if(demoEvent&&!demoEvent.start_time)demoEvent.start_time=fixture.events[0].start_time;data.expense_entries??=[];data.team_reviews??=[];data.coordinator_team_requests??=[];if(!data.profiles.some((p:Row)=>p.id==='demo7')){data.profiles.push(fixture.profiles[7]);data.memberships.push(fixture.memberships[7])}return data
 }
 export function key(){
  const secret=demo?load().secret:process.env.PASS_SECRET

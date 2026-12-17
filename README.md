@@ -19,7 +19,7 @@ Open http://127.0.0.1:3000. Choose Participant, Lead, Coordinator or Organizer b
 2. Open AI planner. Enter a brief, edit tasks, owners and deadlines, then approve. Without Gemini the demo displays labelled sample suggestions. It cannot transcribe without Gemini.
 3. In a second tab choose Lead → New task. Type an assignment or record up to 45 seconds. Say a full name and deadline. Confirm ambiguous names yourself. Choose Volunteer in another tab to see assignments, mark them accepted, stuck or done, and post updates. Demo tabs poll every three seconds.
 4. Use Assistant to ask who handles Stage or review a nudge for a delayed task. Approved nudges appear in the task discussion.
-5. As Attendee, upload a fictional image and give consent. Open Gate staff in a separate tab. Scan a screenshot while fresh, repeat it, then repeat after 30 seconds. Expect green, duplicate and expired. Gate staff must check the photo. The first valid scan consumes the pass. A lead can search registered attendees and record a manual entry with a reason.
+5. As Participant, use the camera to capture a selfie and give consent (use a simulated camera or a consenting tester). In a separate Gate staff tab, scan the entry QR, then scan it again. Expect admitted, then duplicate. Gate staff must compare the consented photo. A lead can search registered attendees and record a manual entry with a reason.
 6. Camera and microphone require localhost or HTTPS. For two phones use the live HTTPS deployment. Install from Chrome’s menu or Safari → Share → Add to Home Screen. Pass issuance and admission require internet.
 
 ## Connect real services
@@ -53,3 +53,7 @@ Apply `supabase/migrations/20261218_team_reviews.sql` before using team progress
 Coordinators start on one primary team. From **My teams** they may request one additional team with a reason. The organizer approves or declines under **Progress → Second-team approvals**. A pending request provides no access. Approval adds the coordinator to the second team’s progress roster, reviews and eligible task owners; it does not replace their primary team. Apply `supabase/migrations/20261218_secondary_teams.sql` before running this on Supabase.
 
 For optional account photos, apply `supabase/migrations/20261218_profile_avatars.sql`. The account menu opens Profile and Settings. Photos are cropped to a square and stored in a private bucket; other crew do not receive your profile photo through the directory API. Profile photos are separate from check-in selfies.
+
+### Camera and entry ticket
+
+Apply `supabase/migrations/20261218_event_start_time.sql` to an existing database. Organizers can set the event start time (IST) from the dashboard. Attendees open the live camera and consent before saving a selfie. The entry pass shows the event and registration timestamps, a stable registration ID, and a stable, single-entry QR valid through the end of the event day in IST. Use HTTPS or localhost for the camera. Keep passes private. Copies use the same QR and can only be admitted once.

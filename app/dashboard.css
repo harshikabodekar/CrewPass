@@ -72,3 +72,24 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .avatar-field{display:flex;align-items:center;gap:14px;padding:12px;border:1px solid var(--edge);border-radius:14px}.avatar-field .profile-avatar{width:64px;height:64px;font-size:20px}
 .avatar-upload{display:flex;align-items:center;justify-content:center;gap:6px;background:var(--soft);color:var(--accent);position:relative;padding:9px;border-radius:9px;cursor:pointer}.avatar-upload:focus-within{outline:2px solid var(--accent);outline-offset:2px}
 @media(max-width:620px){.account-name{display:none}.account-menu summary{gap:4px}.account-nav{right:0}.avatar-field{align-items:flex-start}}
+
+.capture-shell.narrow{max-width:625px}.capture-shell>h2{font-size:clamp(25px,4vw,34px)}
+.capture-form{margin:0}.capture-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;list-style:none;padding:0;margin:0}
+.capture-steps li{display:flex;align-items:center;gap:7px;padding:8px 10px;border:1px solid var(--edge);border-radius:10px;font-size:12px;min-width:0;font-weight:650}
+.capture-steps li b{color:var(--accent);font-size:10px}.capture-steps .current{background:var(--soft);border-color:var(--accent)}
+.selfie-studio{margin:0;min-width:0}.selfie-studio legend{font-weight:720;padding:0 6px}
+.camera-frame{position:relative;background:#241b2c;border-radius:14px;min-height:225px;aspect-ratio:4/3;overflow:hidden;display:grid;place-items:center;color:#fff}
+.camera-frame video,.camera-frame>img{width:100%;height:100%;max-width:none;margin:0;border-radius:0;object-fit:contain;position:absolute;inset:0}
+.camera-frame video{transform:scaleX(-1)}.camera-frame video[hidden]{display:none}
+.camera-placeholder{display:grid;justify-items:center;text-align:center;gap:8px;padding:18px}.camera-placeholder small{color:#ead9e5}.camera-placeholder svg{width:38px;height:38px}
+.face-guide{position:absolute;pointer-events:none;width:38%;height:67%;border:2px dashed #ffffffc0;border-radius:48%}
+.camera-live{position:absolute;top:12px;left:12px;background:#3f223b;color:white;padding:5px 9px;border-radius:8px;font-size:12px}.camera-live:before{content:"";width:7px;height:7px;background:#ff8a91;border-radius:50%}
+.capture-error{margin:0;color:var(--fg);padding:9px;border:1px solid #bf6d82;border-radius:8px}
+.pass-ticket{margin:18px auto;max-width:540px;border-radius:23px;overflow:hidden;background:#fff7e6;color:#292033;border:1px solid #d4b089;box-shadow:0 16px 38px #37212818}
+.ticket-cover{padding:22px 25px;background:repeating-radial-gradient(ellipse at 104% 130%,transparent 0px 13px,#fff2 14px,transparent 15px 23px),linear-gradient(120deg,#552a43,#713a3f);color:#fff9ee}
+.ticket-cover h2{margin:17px 0 4px;font-size:29px}.ticket-cover h3{margin:0 0 2px;font-size:19px}.ticket-cover p{margin:5px 0 0;display:flex;align-items:center;gap:5px;color:#ffe6cc}.ticket-cover svg{width:16px;height:16px}
+.ticket-brand{display:flex;gap:8px;align-items:center;font-size:13px;font-weight:800}.ticket-brand small{margin-left:auto;font-size:10px;letter-spacing:.12em;color:#ffe6cc}
+.ticket-details{margin:0;padding:18px 25px;display:grid;gap:12px 18px;grid-template-columns:1fr 1fr}.ticket-details>div{min-width:0}.ticket-details dt{font-size:11px;letter-spacing:.04em;color:#684f5c}.ticket-details dd{font-size:14px;font-weight:700;overflow-wrap:anywhere}.ticket-reference{font-variant-numeric:tabular-nums;font-size:11px!important}
+.ticket-stub{position:relative;border-top:2px dashed #d4b089;display:grid;justify-items:center;gap:5px;padding:14px 26px 19px;text-align:center}.ticket-stub::before,.ticket-stub::after{content:"";width:18px;height:18px;border-radius:50%;background:var(--bg);position:absolute;top:-10px}.ticket-stub::before{left:-10px}.ticket-stub::after{right:-10px}
+.ticket-stub .qr{width:min(175px,60vw);padding:11px;margin:0;border-radius:10px}.ticket-stub progress{max-width:150px;margin:2px 0 6px}.ticket-stub p,.ticket-stub small{color:#573d49}.ticket-stub .entry-used{display:flex;align-items:center;gap:6px;font-weight:750}
+@media(max-width:450px){.capture-steps li{align-items:flex-start;flex-direction:column;gap:2px;padding:6px}.ticket-details{padding:14px 17px;gap:10px}.ticket-cover,.ticket-stub{padding-left:17px;padding-right:17px}}

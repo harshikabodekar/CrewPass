@@ -8,7 +8,7 @@ const api=async(role,action,data={},expect=200)=>{
  return x
 }
 const profile={name:'Test Person',phone:'0000000000'}
-const {id:event}=await api(0,'create',{...profile,title:randomUUID(),venue:'Hall',date:'2030-01-01',methods:['any'],teamNames:'Gate, Stage'})
+const {id:event}=await api(0,'create',{...profile,title:randomUUID(),venue:'Hall',date:'2030-01-01',startTime:'09:30',methods:['any'],teamNames:'Gate, Stage'})
 await api(3,'join',{event,...profile})
 const pending=await api(3,'state',{event})
 assert.ok(!pending.directory)
@@ -27,9 +27,14 @@ const image='data:image/jpeg;base64,'+(await sharp({create:{width:10,height:10,c
 await api(4,'register',{event,image,name:'Test Guest',consent:false},400)
 await api(4,'register',{event,image,name:'Test Guest',consent:true})
 assert.equal((await api(4,'state',{event})).schedule[0].title,'Fixture session')
-const {token}=await api(4,'pass',{event})
+const pass=await api(4,'pass',{event}),{token}=pass
+assert.equal((await api(4,'pass',{event})).token,token)
+assert.equal(pass.ticket.event_date,'2030-01-01')
+assert.equal(pass.ticket.event_time,'09:30')
+assert.ok(Number.isFinite(Date.parse(pass.ticket.registered_at)))
 await api(4,'scan',{event,token},400)
 assert.equal((await api(3,'scan',{event,token:token+'x'})).result,'invalid')
 const pair=await Promise.all([1,2].map(()=>api(3,'scan',{event,token})))
 assert.deepEqual(pair.map(x=>x.result).sort(),['admitted','duplicate'])
-console.log('Crew approval, consent, role restrictions, tampering and simultaneous scans passed')
+const checked=await api(4,'pass',{event});assert.equal(checked.ticket.admitted,true);assert.equal(checked.token,undefined)
+console.log('Stable pass, crew approval, consent, role restrictions, tampering and simultaneous scans passed')
