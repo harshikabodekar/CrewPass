@@ -149,6 +149,9 @@ async function run(b:any,user:string,email:string){
  }))
  if(action==='state')return {user,member,directory,tasks,messages:await rows('messages',{event})}
  check(action==='ask'||action==='plan'&&role==='organiser'||['voice','nudge'].includes(action)&&manager)
- return suggest(b,ev,tasks,directory.filter(m=>m.status==='approved').map(({user,name,team,designation})=>({user,name,team,designation})))
+ return suggest(b,ev,tasks,directory.filter(m=>m.status==='approved').map(({user,name,team,designation})=>({user,name,team,designation}))).catch(err=>{
+  if(demo&&!process.env.GEMINI_API_KEY)throw err
+  throw Error('Could not generate a draft. Check the server settings or try again.')
+ })
 }
 
