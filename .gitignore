@@ -7,3 +7,4 @@ next-env.d.ts
 *.log
 .local/
 public/zxing_full.wasm
+public/icon-*.png
