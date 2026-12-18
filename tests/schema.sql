@@ -17,7 +17,9 @@ declare
 begin
  insert into auth.users values(actor),(guest);
  insert into profiles values(actor,'Test Gate',null,'gate@example.test'),(guest,'Test Guest',null,'guest@example.test');
- insert into events values(e,'Demo',current_date,'Hall','{any}','{}','{}');
+ insert into events (id,name,date,start_time,venue,verification_methods,allowed_email_domains,teams)
+ values(e,'Demo',current_date,time '09:30','Hall','{any}','{}','{}');
+ assert (select start_time from events where id=e)=time '09:30';
  insert into memberships values(gen_random_uuid(),e,actor,'gate','Gate','Entry','approved');
  insert into registrations(id,event,"user",method,consent_at) values(r,e,guest,'any',now());
  assert admit(e,r,actor,null)='admitted';
