@@ -1,0 +1,71 @@
+/* App defaults match the supplied mark. Organizer-selected event themes still win. */
+.app,.app[data-role],.app .landing-grid{
+ --bg:#f2f4fa;--surface:#fff;--fg:#151730;--muted:#505873;--edge:#d5daeb;
+ --accent:#2438d5;--soft:#e8edff;--lane:#e6eaf6;--role:#2438d5;--role-ink:#111667;--role-wash:#e8edff;
+ --poster:#000021;--lime:#b8c4ff;
+}
+.app.dark,.app.dark[data-role],.app.dark .landing-grid{
+ --bg:#0a0c23;--surface:#141832;--fg:#f2f4ff;--muted:#c1c9e5;--edge:#373e62;
+ --accent:#a9baff;--soft:#252d62;--lane:#222848;--role:#a9baff;--role-ink:#161d5a;--role-wash:#dce5ff;
+ --poster:#000021;--lime:#b8c4ff;
+}
+.app,.app.dark,.app:has(.landing-grid),.app.dark:has(.landing-grid){background:var(--bg)}
+.app header{background:#000021;border-color:#222644;color:#f6f8ff}
+.app header .wrap{min-height:70px}
+.app .crewpass-wordmark{display:block;object-fit:contain;height:auto;background:#000021}
+.app header .logo{flex:none;min-width:0}
+.app header .logo .crewpass-wordmark{width:clamp(100px,15vw,177px)}
+.app header .wrap>.actions>button{color:#f6f8ff}
+.app header .account-menu,.app header select{color:var(--fg)}
+.app header select{background:var(--surface);border-color:var(--edge)}
+.app header .account-menu details{color:var(--fg)}
+.app .landing-grid{max-width:1210px}
+.app .landing-heading h1{
+ font-family:"Segoe UI",Arial,sans-serif;font-weight:760;
+ font-size:clamp(2.4rem,5.5vw,5.3rem);letter-spacing:-.074em;line-height:.99
+}
+.app .landing-heading h1 em{font-style:normal;font-weight:inherit;color:var(--accent)}
+.app .landing-runbook{border:1px solid #222a5f;border-radius:12px;background:#000021;color:#f3f5ff;padding:4px 18px}
+.app .landing-runbook li{border-color:#39436d}
+.app .landing-runbook li:first-child{border-top:0}
+.app .landing-runbook li::before{border-color:#39436d}
+.app .landing-runbook p{color:#c4ccea}
+.app .runbook-step{color:#a9baff}
+.app .landing-auth.panel{border-top-color:#334bf3;box-shadow:0 18px 46px #10175011}
+.app .hero:not(.branded-event),.app[data-role="organiser"] .hero:not(.branded-event){
+ color:#f8faff;background:#000021;border-color:#252b53
+}
+.app .hero:not(.branded-event) h1,.app[data-role="organiser"] .hero:not(.branded-event) h1{font-family:inherit;font-weight:750}
+.app[data-role="organiser"] .hero:not(.branded-event) small{color:#b8c4ff}
+.app[data-role="organiser"] .hero:not(.branded-event) .actions{color:#e0e6fc}
+.app[data-role="organiser"] .hero:not(.branded-event) .progress{background:#10163b;color:#f5f7ff;border-color:#394572}
+.app[data-role="organiser"] .hero:not(.branded-event) .progress progress::-webkit-progress-value{background:#8ba4ff}
+.app[data-role="organiser"] .hero:not(.branded-event) .progress progress::-moz-progress-bar{background:#8ba4ff}
+.app[data-role="organiser"] .hero:not(.branded-event)::after{
+ background:repeating-linear-gradient(124deg,transparent 0 23px,#8799ff2c 24px,transparent 25px 40px)
+}
+.app .organizer-tools{background:#000021;border:1px solid #262b59;border-top:2px solid #5065fb;color:#f6f8ff}
+.app .organizer-tools h4,.app .organizer-tools small{color:#c6ceed}
+.app .organizer-tools .dash-destinations button{border-top-color:#31385f;color:#f6f8ff}
+.app .organizer-tools .dash-destinations button:is(:hover,:focus-visible){background:#192149;outline-color:#a9baff}
+.app .organizer-tools .dash-destinations .dash-icon,.app .organizer-tools .dash-arrow{color:#a9baff}
+.app .pass-ticket,.app .ticket-details,.app .ticket-stub{border-color:#cbd4ee}
+.app .pass-ticket{background:#f8faff;color:#141732}
+.app .ticket-cover{background:#000021;color:#f5f7ff}
+.app .ticket-brand .crewpass-wordmark{width:119px;border-radius:2px}
+.app .ticket-details dt,.app .ticket-stub :is(p,small),.app .ticket-valid{color:#4a5775}
+.app .ticket-actions{background:#e9eeff}
+.app .ticket-actions :is(button,a),.app .ticket-actions button:first-child:not(.save-pass){border-color:#a4afd3;color:#18265b}
+.app .ticket-actions .save-pass{background:#152683;color:#fff;border-color:#152683}
+.app .ticket-actions :is(a,button):focus-visible{outline-color:#2438d5}
+@media(max-width:620px){
+ .app header .wrap{min-height:60px}
+ .app .landing-heading h1{font-size:clamp(2.6rem,9.5vw,4.45rem)}
+ .app .landing-runbook{margin-top:0}
+}
+@media(max-width:365px){
+ .app header .wrap{width:94%}
+ .app header .logo .crewpass-wordmark{width:92px}
+ .app header .profile-avatar{width:28px;height:28px}
+ .app header .actions select{max-width:131px}
+}

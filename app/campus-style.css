@@ -1,0 +1,98 @@
+/* CrewPass print palette: warm paper, ink and a single signal color. */
+.app{
+ --bg:#f2f4f2;--surface:#ffffff;--fg:#17241f;--muted:#4e6157;--edge:#d3dcd6;
+ --accent:#245d49;--soft:#e3eee6;--lane:#e8e6da;--poster:#17332a;--lime:#f5d65c;
+ background:var(--bg);font-family:"Segoe UI",Arial,sans-serif;
+}
+.app.dark{
+ --bg:#151d19;--surface:#212c26;--fg:#f4f4e7;--muted:#becabd;--edge:#46564b;
+ --accent:#b4e8c9;--soft:#2c4537;--lane:#2d3b32;--poster:#142c23;
+ background:var(--bg);
+}
+.app[data-role]{--role:#245d49;--role-ink:#183b2f;--role-wash:#e3eee6}
+.app.dark[data-role]{--accent:#b4e8c9;--soft:#2c4537}
+.app button,.app input,.app select,.app textarea{border-radius:7px}
+.app .primary{background:var(--accent);color:var(--surface)}
+.app header .logo{letter-spacing:-.035em}
+.app header .logo i{border-radius:7px}
+.app .panel,.app .dash-panel,.app .picker button,.app .account-action{border-radius:9px;box-shadow:none}
+.app .auth-layout{max-width:1040px;border-radius:12px;box-shadow:none}
+.app .auth-layout .auth-welcome{border:0;border-radius:0;box-shadow:none}
+.app .welcome-art{background:#17332a;min-height:495px;gap:26px}
+.app .welcome-art::before,.app .hero .art,.app .ticket-cover::after{display:none}
+.app .welcome-index{letter-spacing:.035em;font-size:14px}
+.app .welcome-index span{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#e1ead9}
+.app .welcome-copy span{margin-top:0;color:#e1ead9;font-size:14px}
+.app .auth-welcome h1{letter-spacing:-.045em}
+.app .role-choice-grid label{border-radius:7px;min-height:63px}
+.app .hero{background:var(--poster);min-height:0;border-radius:9px;padding:clamp(18px,3vw,31px)}
+.app .hero.branded-event{background:color-mix(in srgb,var(--brand-primary) 42%,#17251e)}
+.app .hero h1{font-family:inherit;letter-spacing:-.045em;font-size:clamp(1.9rem,4.2vw,3.25rem);max-width:26ch}
+.app .hero .progress{border-radius:6px;background:transparent}
+.app .hero-pass-link{border-radius:6px}
+.app main>nav{padding:0;gap:5px;background:transparent;border:0;border-bottom:1px solid var(--edge);border-radius:0}
+.app main>nav button{border-radius:5px 5px 0 0}
+.app main>nav .active{box-shadow:inset 0 -2px 0 var(--accent)}
+.app .dash-top h2{letter-spacing:-.035em}
+.app .dash-label{padding:0;background:none;border-radius:0;letter-spacing:.075em;font-size:11px}
+.app .hi-metrics{gap:0;border-block:1px solid var(--edge);background:var(--surface)}
+.app .hi-metrics article{border:0;border-right:1px solid var(--edge);border-radius:0;box-shadow:none;background:none}
+.app .hi-metrics article:last-child{border-right:0}
+.app .dash-destinations,.app .focus-queue{row-gap:0;column-gap:16px}
+.app .dash-destinations button,.app .focus-queue button{border:0;border-top:1px solid var(--edge);border-radius:0;min-height:57px;padding:8px 4px;background:transparent}
+.app .dash-destinations button:hover,.app .focus-queue button:hover{background:var(--soft)}
+.app .dash-destinations .dash-icon,.app .focus-queue .dash-icon{background:none;color:var(--accent);border-radius:0;width:28px;height:28px}
+.app .role-timeline .role-metrics article{border-radius:6px}
+.app .pass-ticket{border-radius:10px;border:1px solid #b9b5a1;background:#fff9ea;color:#162820;box-shadow:none}
+.app .ticket-cover{background:#17332a;color:#fff7d8}
+.app .ticket-cover h3{font-family:inherit;letter-spacing:-.03em}
+.app .ticket-details,.app .ticket-stub,.app .ticket-stub .qr{border-color:#c8c3af}
+.app .ticket-details :is(dt,p),.app .ticket-stub :is(p,small),.app .ticket-valid{color:#435749}
+.app .ticket-actions{background:#e9e5d3}
+.app .ticket-actions :is(button,a){border-radius:6px;border-color:#a4ab9f;color:#16392d}
+.app .ticket-actions button:first-child:not(.save-pass){color:#16392d;border-color:#a4ab9f}
+.app .ticket-actions .save-pass{background:#17332a;color:white;border-color:#17332a}
+@media(max-width:620px){
+ .app .welcome-art{min-height:0;padding:21px;gap:11px}
+ .app .welcome-copy span{font-size:13px}
+ .app .hero h1{font-size:clamp(1.65rem,8vw,2.45rem)}
+ .app .hi-metrics article:nth-child(2n){border-right:0}
+ .app .hi-metrics article:nth-child(n+3){border-top:1px solid var(--edge)}
+}
+.app .organizer-dashboard .dash-split{align-items:start}
+.app .role-timeline>.actions{margin-block:12px}
+.app .role-timeline>button+.actions{margin-top:10px}
+
+/* Sign-in preview and organizer tools. Motion follows a real change in state. */
+.app .auth-layout{box-shadow:0 18px 55px #14251c0b}
+.app .welcome-art{padding:clamp(22px,3.8vw,44px);background:#17332a}
+.app .workspace-example{align-self:center;display:grid;gap:5px;max-width:400px;margin-inline:auto;width:100%;border:1px solid #729588;border-radius:12px;padding:clamp(18px,3vw,30px);background:#214237}
+.app .workspace-example p{color:#d6e8dd;font-size:13px;margin:0}
+.app .workspace-example strong{font-size:clamp(1.35rem,3.1vw,2.5rem);line-height:1.08;letter-spacing:-.035em}
+.app .workspace-example-venue{display:flex;align-items:center;gap:6px;color:#d6e8dd;font-size:13px;margin:5px 0 14px}
+.app .workspace-example-venue svg,.app .workspace-example-list svg{width:15px;height:15px;color:#b8e0cd}
+.app .workspace-example-list>div{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:8px;align-items:center;padding:11px 0;border-top:1px solid #729588;font-size:13px}
+.app .workspace-example-list>div:last-child{padding-bottom:0}
+.app .workspace-example-list :is(time,small){color:#d6e8dd;font-size:11px}
+.app .welcome-copy span{display:flex;align-items:center;gap:7px;max-width:none;font-size:13px}
+.app .access-note{display:flex;align-items:flex-start;gap:7px;font-size:12px;line-height:1.45}
+.app .access-note svg{width:15px;height:15px;margin-top:1px;color:var(--accent)}
+.app .session-state{padding:7px 12px}
+.app .session-state>div{display:flex;gap:8px 14px;flex-wrap:wrap;align-items:baseline}
+.app .session-state>div p{margin:0}
+.app .tool-group{display:grid;gap:6px;padding-block:6px 2px}
+.app .tool-group h4{font-size:13px;color:var(--muted);margin:0;font-weight:700}
+.app .organizer-tools{gap:12px}
+.app .dash-destinations button:focus-visible{position:relative}
+@keyframes crew-dialog-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+@keyframes crew-ack-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:no-preference){
+ .app .overlay .dialog{animation:crew-dialog-in .17s ease-out both}
+ .app .signin-strip:not(.session-state),.app .gate-verdict{animation:crew-ack-in .19s ease-out both}
+ .app .dash-destinations button,.app main>nav button{transition:background-color .16s ease,color .16s ease}
+}
+@media(max-width:620px){
+ .app .workspace-example{display:none}
+ .app .welcome-copy span{font-size:12px}
+ .app .organizer-tools{gap:8px}
+}

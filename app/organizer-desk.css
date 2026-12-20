@@ -1,0 +1,66 @@
+
+/* Schedule-first workspace. The tool rail is secondary to event-day decisions. */
+.app[data-role="organiser"]{--bg:#f3f0eb;--surface:#fffdf9;--fg:#262129;--muted:#60585f;--edge:#d9d1d2;--accent:#8c382d;--soft:#f5e9e5;--role:#8c382d;--role-ink:#552920;--role-wash:#f5e8e0;--poster:#262129;--lime:#f8bca8}
+.app.dark[data-role="organiser"]{--bg:#252128;--surface:#302a33;--fg:#fbf3ef;--muted:#dfcfd4;--edge:#554752;--accent:#ffc4b2;--soft:#502f36;--role:#ffc4b2;--role-ink:#562c2a;--role-wash:#f4d9cf;--poster:#18151c}
+.app[data-role="organiser"] .hero:not(.branded-event){background:var(--surface);color:var(--fg);border:1px solid var(--edge);padding-block:17px}
+.app[data-role="organiser"] .hero:not(.branded-event) small,.app[data-role="organiser"] .hero:not(.branded-event) .actions{color:var(--muted)}
+.app[data-role="organiser"] .hero:not(.branded-event) h1{font-size:clamp(1.55rem,3.3vw,2.4rem)}
+.app[data-role="organiser"] .hero:not(.branded-event) .progress{border-color:var(--edge)}
+.app[data-role="organiser"] .hero:not(.branded-event) .progress progress::-webkit-progress-value{background:var(--accent)}
+.app[data-role="organiser"] .hero:not(.branded-event) .progress progress::-moz-progress-bar{background:var(--accent)}
+.app .ops-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,320px);align-items:start;gap:20px}
+.app .ops-main{display:grid;min-width:0;gap:15px}
+.app .ops-attention{display:flex;justify-content:space-between;gap:14px;align-items:center;flex-wrap:wrap;border:1px solid var(--edge);background:var(--surface);padding:13px 17px;border-radius:9px}
+.app .ops-attention h3{margin:0;font-size:16px}
+.app .ops-attention p{margin:3px 0 0;color:var(--muted);font-size:13px}
+.app .ops-attention button{background:var(--soft);color:var(--accent);font-size:13px}
+.app .organizer-tools{background:var(--poster);color:#fff6ef;border:1px solid var(--poster);padding:20px 16px;border-radius:9px}
+.app .organizer-tools h3{font-size:18px}
+.app .organizer-tools h4,.app .organizer-tools small{color:#e0d3dd}
+.app .organizer-tools .dash-destinations{grid-template-columns:1fr}
+.app .organizer-tools .dash-destinations button{border-top-color:#60515e;min-height:47px;color:#fff6ef}
+.app .organizer-tools .dash-destinations button:is(:hover,:focus-visible){background:#493843;outline-color:#f8bca8}
+.app .organizer-tools .dash-destinations .dash-icon,.app .organizer-tools .dash-arrow{color:#ffc4b2}
+.app .organizer-tools .dash-destination-copy b{font-size:13px}
+.app .organizer-tools .dash-destination-copy small{line-height:1.3}
+.app .ops-tools-jump{display:none}
+.app .schedule-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 14px}
+.app .schedule-header h2{margin:0}
+.app .ops-main .role-timeline{padding:clamp(14px,2.7vw,27px)}
+.app .agenda-list li{display:grid;grid-template-columns:minmax(85px,110px) minmax(0,1fr) auto;align-items:center;gap:10px;padding:12px 0}
+.app .agenda-list li::before,.app .agenda-list li::after{display:none}
+.app .agenda-time,.app .agenda-session{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+.app .agenda-time time{font-weight:750;color:var(--accent);font-variant-numeric:tabular-nums}
+.app .agenda-time small,.app .agenda-session small{font-size:12px}
+.app .agenda-list li button{border:1px solid var(--edge);min-height:44px;margin:0}
+.app #organizer-tools,.app #organizer-live-schedule{scroll-margin-top:16px}
+@media(max-width:845px){
+ .app .ops-layout{grid-template-columns:1fr;gap:14px}
+ .app .ops-tools-jump{display:inline-flex;border:1px solid var(--edge);color:var(--fg)}
+ .app .ops-attention{padding:12px}
+}
+@media(max-width:420px){
+ .app .agenda-list li{grid-template-columns:65px minmax(0,1fr) auto;gap:6px}
+ .app .agenda-time time{font-size:13px}
+ .app .agenda-list li button{padding:0 8px}
+ .app .ops-attention button{padding-inline:8px}
+}
+/* A program-cover masthead, with restrained linework instead of a stock gradient. */
+.app[data-role="organiser"] .hero:not(.branded-event){
+ background:#29212c;color:#fff7ec;border-color:#3f3143;position:relative;isolation:isolate;overflow:hidden;
+ padding:clamp(15px,2.6vw,29px) clamp(18px,3.5vw,40px)
+}
+.app[data-role="organiser"] .hero:not(.branded-event)::after{
+ content:"";position:absolute;z-index:-1;inset:-70px -30px -75px auto;width:min(50%,490px);
+ background:repeating-linear-gradient(124deg,transparent 0 23px,#fff1e51e 24px,transparent 25px 40px);
+ mask-image:linear-gradient(90deg,transparent,#000 56%);pointer-events:none
+}
+.app[data-role="organiser"] .hero:not(.branded-event) h1{font-family:Georgia,serif;letter-spacing:-.041em;font-weight:500;font-size:clamp(1.8rem,4vw,3.35rem)}
+.app[data-role="organiser"] .hero:not(.branded-event) small{color:#fcc5b1}
+.app[data-role="organiser"] .hero:not(.branded-event) .actions{color:#eee1e4}
+.app[data-role="organiser"] .hero:not(.branded-event) .progress{border-color:#80697f;background:#241b28;color:#fff7ec}
+.app[data-role="organiser"] .hero:not(.branded-event) .progress progress::-webkit-progress-value{background:#f3a997}
+.app[data-role="organiser"] .hero:not(.branded-event) .progress progress::-moz-progress-bar{background:#f3a997}
+.app .organizer-tools{border-top:2px solid #c9897a}
+.app .ops-main .role-timeline{box-shadow:0 9px 26px #442d3910}
+.app .ops-attention{border-left:3px solid var(--accent)}

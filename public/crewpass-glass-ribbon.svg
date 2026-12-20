@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 1080" fill="none">
+  <defs>
+    <linearGradient id="ribbon" x1="-80" y1="920" x2="1575" y2="270" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5749b2" stop-opacity="0"/><stop offset=".28" stop-color="#8d76e0" stop-opacity=".59"/>
+      <stop offset=".49" stop-color="#b8aef4" stop-opacity=".25"/><stop offset=".68" stop-color="#6e9ee4" stop-opacity=".63"/>
+      <stop offset=".86" stop-color="#9ef0fc" stop-opacity=".48"/><stop offset="1" stop-color="#acd9ff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="120" y1="700" x2="1440" y2="290" gradientUnits="userSpaceOnUse">
+      <stop stop-color="white" stop-opacity="0"/><stop offset=".45" stop-color="#f5f2ff" stop-opacity=".74"/>
+      <stop offset=".78" stop-color="#f4fbff" stop-opacity=".85"/><stop offset="1" stop-color="#f4fbff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="ticket" x1="860" y1="420" x2="1350" y2="860" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f4f6ff" stop-opacity=".72"/><stop offset=".48" stop-color="#acc2ff" stop-opacity=".25"/>
+      <stop offset="1" stop-color="#6d8dff" stop-opacity=".54"/>
+    </linearGradient>
+  </defs>
+  <path d="M-100 852C202 655 311 929 618 768C846 647 784 385 1070 361C1240 346 1326 428 1578 245L1578 370C1360 530 1264 468 1102 486C883 510 917 717 684 855C373 1037 234 760-102 954Z" fill="url(#ribbon)"/>
+  <path d="M-100 852C202 655 311 929 618 768C846 647 784 385 1070 361C1240 346 1326 428 1578 245M-102 954C234 760 373 1037 684 855C917 717 883 510 1102 486C1264 468 1360 530 1578 370" stroke="url(#edge)" stroke-width="2"/>
+  <path d="M-70 904C208 718 341 977 650 807C881 679 849 457 1087 419C1251 394 1335 479 1546 327" stroke="url(#edge)" opacity=".53"/>
+  <g transform="rotate(-18 1122 685)">
+    <path d="M873 545h459a20 20 0 0 1 20 20v64a33 33 0 0 0 0 66v76a20 20 0 0 1-20 20H873a20 20 0 0 1-20-20v-76a33 33 0 0 0 0-66v-64a20 20 0 0 1 20-20Z" transform="translate(0 10)" fill="#647cc1" fill-opacity=".15"/>
+    <path d="M873 545h459a20 20 0 0 1 20 20v64a33 33 0 0 0 0 66v76a20 20 0 0 1-20 20H873a20 20 0 0 1-20-20v-76a33 33 0 0 0 0-66v-64a20 20 0 0 1 20-20Z" fill="url(#ticket)" stroke="#f1f5ff" stroke-opacity=".68" stroke-width="2"/>
+    <path d="M1212 553v230" stroke="#eff5ff" stroke-width="2" stroke-opacity=".8" stroke-dasharray="4 9"/>
+    <path d="M910 584h135m-135 13h62" stroke="#edf4ff" stroke-opacity=".58" stroke-width="2"/>
+    <g fill="#4969df" opacity=".62"><rect x="1255" y="721" width="12" height="12" rx="2"/><rect x="1271" y="705" width="12" height="12" rx="2"/><rect x="1271" y="721" width="12" height="12" rx="2"/></g>
+  </g>
+</svg>

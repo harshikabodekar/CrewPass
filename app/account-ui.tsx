@@ -7,8 +7,8 @@ export function Avatar({photo,name}:{photo?:string,name?:string}){
  const letters=name?.trim().split(/\s+/).slice(0,2).map(n=>n[0]).join('').toUpperCase()
  return <span className="profile-avatar" aria-hidden="true">{photo&&photo!==broken?<img src={photo} alt="" referrerPolicy="no-referrer" onError={()=>mark(photo)}/>:letters||<UserRound/>}</span>
 }
-export function AccountMenu({name,photo,dark,notificationCount,profile,settings,install,theme,notifications,signout,exitLabel}:{
- name?:string,photo?:string,dark:boolean,notificationCount:number,profile:()=>void,settings:()=>void,install:()=>void,theme:()=>void,notifications?:()=>void,signout:()=>void,exitLabel:string
+export function AccountMenu({name,photo,role,dark,notificationCount,profile,settings,install,theme,notifications,signout,exitLabel}:{
+ name?:string,photo?:string,role?:string,dark:boolean,notificationCount:number,profile:()=>void,settings:()=>void,install:()=>void,theme:()=>void,notifications?:()=>void,signout:()=>void,exitLabel:string
 }){
  const ref=useRef<HTMLDetailsElement>(null),trigger=useRef<HTMLElement>(null)
  useEffect(()=>{
@@ -19,7 +19,7 @@ export function AccountMenu({name,photo,dark,notificationCount,profile,settings,
  },[])
  const select=(run:()=>void)=>{if(ref.current)ref.current.open=false;trigger.current?.focus();run()}
  return <details className="account-menu" ref={ref}>
-  <summary aria-label="Account menu" ref={el=>{trigger.current=el}}><Avatar name={name} photo={photo}/><span className="account-name">{name||'My account'}</span>{notificationCount>0&&<em aria-label={notificationCount+' notifications'}>{notificationCount}</em>}<ChevronDown aria-hidden="true"/></summary>
+  <summary aria-label="Account menu" ref={el=>{trigger.current=el}}><Avatar name={name} photo={photo}/><span className="account-identity"><span className="account-name" title={name}>{name||'My account'}</span>{role&&<small>{role}</small>}</span>{notificationCount>0&&<em aria-label={notificationCount+' notifications'}>{notificationCount}</em>}<ChevronDown aria-hidden="true"/></summary>
   <div className="account-nav" aria-label="Account actions">
    <b>{name||'My account'}</b>
    <button onClick={()=>select(profile)}><UserRound/>Profile</button>

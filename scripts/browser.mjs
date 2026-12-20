@@ -1,23 +1,42 @@
 import {chromium} from 'playwright'
 import sharp from 'sharp'
 import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
 const browser=await chromium.launch({channel:'chrome',args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream']})
 try{
  const page=await browser.newPage({viewport:{width:390,height:844}})
  page.on('pageerror',e=>console.error(e.message))
  page.setDefaultTimeout(20000)
  await page.goto((process.env.CREWPASS_TEST_URL||'http://127.0.0.1:3000')+'/')
- const button=name=>page.getByRole('button',{name,exact:true}).click()
+ const workspaceNav=()=>page.getByRole('navigation',{name:'Workspace navigation',exact:true})
+ const menu=()=>workspaceNav().getByRole('button',{name:'Menu',exact:true})
+ const allViews=()=>page.getByRole('navigation',{name:'All workspace views',exact:true})
+ const workspaceButton=async name=>{
+  const quick=workspaceNav().getByRole('button',{name,exact:true});
+  if(await quick.isVisible())return quick;
+  if(await menu().isVisible()&&!(await allViews().isVisible()))await menu().click();
+  return allViews().getByRole('button',{name,exact:true})
+ }
+ const button=async name=>{
+  if(['Dashboard','Board','Crew','Assistant','Gate','Progress','Billing','My teams','Team reviews'].includes(name)){await (await workspaceButton(name)).click();return}
+  await page.getByRole('button',{name,exact:true}).click()
+ }
+ const currentView=async name=>{
+  const target=await workspaceButton(name);
+  assert.equal(await target.getAttribute('aria-current'),'page');
+  if(await allViews().isVisible())await page.getByRole('button',{name:'Close workspace menu'}).click();
+ }
  const role=value=>page.getByLabel('Demo role').selectOption(value)
  const visible=text=>page.getByText(text,{exact:true}).first().waitFor()
  const checkBilling=async()=>{
-  const billing=page.getByRole('button',{name:'Billing',exact:true});await billing.click();
-  assert.equal(await billing.getAttribute('aria-current'),'page');
+  await button('Billing');
+  await currentView('Billing');
   await page.getByRole('region',{name:'Billing workspace'}).getByRole('heading',{name:'Billing',exact:true}).waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await button('Dashboard');
  }
- await visible('Welcome to CrewPass')
+ await page.getByRole('heading',{name:'CrewPass',exact:true}).waitFor()
+ await page.getByRole('region',{name:'Access CrewPass'}).waitFor()
  assert.equal(await page.getByRole('button',{name:'Continue with Google'}).isDisabled(),true)
  await page.getByRole('radio',{name:/Organizer/}).check()
  await button('Log in')
@@ -31,6 +50,60 @@ try{
  await page.getByLabel('Demo password',{exact:true}).fill('CrewPassDemo!')
  await button('Enter demo')
  await visible('Organizer dashboard')
+ const createEvent=page.getByRole('button',{name:'New event',exact:true})
+ await createEvent.waitFor()
+ async function pauseGateState(){
+  let markRequested,release
+  const requested=new Promise(resolve=>{markRequested=resolve})
+  const released=new Promise(resolve=>{release=resolve})
+  await page.route('**/api',async route=>{
+   const req=route.request()
+   if(req.method()!=='POST'||req.headers().authorization!=='Bearer demo3'||req.postDataJSON()?.action!=='state')return route.fallback()
+   markRequested()
+   await released
+   await route.continue()
+  })
+  return {requested,async finish(){release();await page.unrouteAll({behavior:'wait'})}}
+ }
+ const gateStateRequest=req=>req.url().endsWith('/api')&&req.method()==='POST'&&req.headers().authorization==='Bearer demo3'&&req.postDataJSON()?.action==='state'
+ const slowGate=await pauseGateState()
+ try{
+  const pending=page.waitForRequest(gateStateRequest)
+  await role('demo3')
+  await pending
+  await slowGate.requested
+  assert.equal(await createEvent.isVisible(),false,'New event must not flash while Gate is loading')
+  await page.getByText(/Loading your workspace/).waitFor()
+ }finally{await slowGate.finish()}
+ const gateDashboard=page.getByRole('heading',{name:'Gate staff dashboard'})
+ await gateDashboard.waitFor()
+ assert.equal(await createEvent.isVisible(),false)
+ await role('demo0')
+ await visible('Organizer dashboard')
+ const oldGate=await pauseGateState()
+ const cancelledGate=page.waitForEvent('requestfailed',{predicate:gateStateRequest})
+ void cancelledGate.catch(()=>{})
+ try{
+  const pending=page.waitForRequest(gateStateRequest)
+  await role('demo3')
+  await pending
+  await oldGate.requested
+  await role('demo4')
+  await visible('Participant dashboard')
+ }finally{await oldGate.finish()}
+ assert.match((await cancelledGate).failure()?.errorText||'',/abort|cancel/i)
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
+ assert.equal(await page.getByRole('heading',{name:'Participant dashboard'}).isVisible(),true)
+ assert.equal(await gateDashboard.isVisible(),false)
+ assert.equal(await createEvent.isVisible(),false)
+ await role('demo0')
+ await visible('Organizer dashboard')
+ console.log('Delayed Gate and rapid role switch passed; obsolete request was cancelled')
+ await page.setViewportSize({width:320,height:700})
+ const navigation=page.getByRole('navigation',{name:'Workspace navigation'})
+ assert.ok(await navigation.evaluate(el=>el.scrollWidth<=el.clientWidth))
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+ await page.setViewportSize({width:390,height:844})
  await checkBilling()
  await button('Billing')
  await button('Manual entry')
@@ -66,7 +139,26 @@ try{
  await visible('Browser Print Shop')
  await button('Dashboard')
  console.log('Billing manual entry, gallery uploads, saved payment image, team filter and reload passed')
- await page.getByRole('region',{name:'Organizer workspace'}).getByRole('heading',{name:'Operations desk'}).waitFor()
+ const headerIdentity=page.locator('header .account-identity');
+ await headerIdentity.getByText('Organizer',{exact:true}).waitFor();
+ await menu().click();
+ await allViews().getByRole('button',{name:'Billing',exact:true}).waitFor();
+ assert.equal(await allViews().getByRole('button',{name:'Gate',exact:true}).count(),0);
+ await page.keyboard.press('Escape');
+ await allViews().waitFor({state:'hidden'});
+ assert.equal(await menu().evaluate(e=>document.activeElement===e),true);
+ const organizer=page.getByRole('region',{name:'Organizer workspace'})
+ await organizer.getByRole('heading',{name:'Event tools'}).waitFor()
+ const timeline=organizer.getByRole('region',{name:'Live event schedule'})
+ await timeline.waitFor()
+ const aside=organizer.getByRole('complementary',{name:'Event tools'})
+ assert.ok((await timeline.boundingBox()).y<(await aside.boundingBox()).y,'schedule comes before the tools at phone width')
+ const approvals=organizer.getByRole('button',{name:/^[0-9]+ crew requests?$/})
+ if(await approvals.count()){
+  await approvals.click()
+  await currentView('Crew')
+  await button('Dashboard')
+ }
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
  await page.getByLabel('Account menu',{exact:true}).click()
  await button('Profile')
@@ -96,9 +188,9 @@ try{
  await button('Post team review')
  await visible('QA: Good production handoff.')
  await button('Dashboard')
- await button('Manage assignments')
+ await button('Assign tasks')
  await button('Assign to a lead')
- await button('Type lead assignment')
+ await button('Write a task for a lead')
  const owners=page.getByRole('dialog').getByLabel('Owner').locator('option')
  assert.equal(await owners.count(),2)
  assert.match(await owners.nth(1).innerText(),/Kabir/)
@@ -122,17 +214,30 @@ try{
  await participant.getByText('Happening now',{exact:true}).waitFor()
  await participant.getByText('Up next',{exact:true}).waitFor()
  assert.equal(await participant.getByText('Fixture Stage Cue',{exact:true}).count(),0)
+ await button('Edit live schedule')
+ await page.getByRole('heading',{name:'Live event schedule'}).waitFor()
+ assert.equal(await page.evaluate(()=>document.activeElement?.id),'organizer-live-schedule')
  await button('Add schedule item')
  await page.getByLabel('Session title').fill('Fixture Stage Cue')
  await page.getByLabel('Team',{exact:true}).fill('Stage Crew')
  await page.getByLabel('Location').fill('East Hall')
- await page.getByLabel('Starts at (local time)').fill('2030-01-01T09:00')
- await page.getByLabel('Ends at (local time)').fill('2030-01-01T09:30')
+ await page.getByLabel('Starts at (IST)').fill('2030-01-01T09:00')
+ await page.getByLabel('Ends at (IST)').fill('2030-01-01T09:30')
  await button('Publish schedule item')
  await visible('Fixture Stage Cue')
- await participant.getByText('Fixture Stage Cue',{exact:true}).waitFor()
+ await participant.getByRole('list').getByText('Fixture Stage Cue',{exact:true}).waitFor()
+ await button('Edit Fixture Stage Cue')
+ assert.equal(await page.getByLabel('Starts at (IST)').inputValue(),'2030-01-01T09:00')
+ await page.getByLabel('Location').fill('West Hall')
+ await page.getByLabel('Starts at (IST)').fill('2030-01-01T09:15')
+ await button('Publish changes')
+ await page.getByRole('status').filter({hasText:'Schedule changes published.'}).waitFor()
+ const edited=participant.getByRole('list').getByRole('listitem').filter({hasText:'Fixture Stage Cue'})
+ await edited.getByText(/West Hall/).waitFor()
+ assert.equal(await edited.count(),1)
+ assert.equal(await participant.getByRole('button',{name:/^(Edit live schedule|Add schedule item|Edit Fixture Stage Cue)$/}).count(),0)
  await participant.close()
- console.log('Participant saw the published timeline update without reloading')
+ console.log('Organizer added and edited the same session; participant saw the update without reloading')
  await button('Task board')
  await visible('Lead fixture task')
  await visible('Task board')
@@ -149,10 +254,10 @@ try{
  await visible('Isha Kale')
  await visible('QA: Good production handoff.')
  await checkBilling()
- await page.getByRole('region',{name:'Lead workspace'}).getByRole('heading',{name:'Needs your attention'}).waitFor()
+ await page.getByRole('region',{name:'Lead workspace'}).getByRole('heading',{name:'Blocked or overdue tasks'}).waitFor()
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
  await button('Assign a task')
- await button('Type assignment')
+ await button('Write a task')
  await page.getByLabel('title',{exact:true}).fill('Collect lanyards')
  assert.equal(await page.getByLabel('team',{exact:true}).inputValue(),'Production')
  await page.locator('input[type=datetime-local]').fill('2030-01-01T10:00')
@@ -161,7 +266,7 @@ try{
  await button('Team task board')
  await visible('Collect lanyards')
  await role('demo7')
- await button('My assignments')
+ await button('See all my tasks')
  await page.getByText('Collect lanyards',{exact:true}).click()
  await button('Accept')
  await page.locator('.accepted').getByText('Collect lanyards').waitFor()
@@ -175,12 +280,26 @@ try{
  await checkBilling()
  await page.getByRole('region',{name:'Coordinator workspace'}).getByRole('heading',{name:'Board progress'}).waitFor()
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
- assert.equal(await page.getByRole('button',{name:'Manage assignments'}).count(),0)
+ assert.equal(await page.getByRole('button',{name:'Assign tasks'}).count(),0)
  await role('demo4')
  await visible('Participant dashboard')
  assert.equal(await page.getByRole('button',{name:'Billing',exact:true}).count(),0)
  await visible('Fixture Stage Cue')
- await visible('Get your pass')
+ await page.getByRole('heading',{name:'Get your pass',exact:true}).waitFor()
+ await page.getByRole('link',{name:'Get your pass',exact:true}).click()
+ assert.equal(new URL(page.url()).hash,'#entry-pass')
+ await page.locator('#entry-pass').getByRole('heading',{name:'Get your pass',exact:true}).waitFor()
+ const register=page.getByRole('button',{name:'Create my pass',exact:true})
+ assert.equal(await register.isDisabled(),true)
+ await page.evaluate(()=>{
+   const devices=navigator.mediaDevices
+   window.__crewpassRealCamera=devices.getUserMedia.bind(devices)
+   devices.getUserMedia=async()=>{throw new DOMException('Denied in test','NotAllowedError')}
+ })
+ await button('Open camera')
+ await page.getByRole('alert').filter({hasText:'Camera permission was denied'}).waitFor()
+ assert.equal(await register.isDisabled(),true)
+ await page.evaluate(()=>{navigator.mediaDevices.getUserMedia=window.__crewpassRealCamera})
  await button('Open camera')
  await button('Capture selfie')
  await page.getByAltText('Captured selfie preview').waitFor()
@@ -188,7 +307,9 @@ try{
  await button('Retake selfie')
  await button('Capture selfie')
  await page.getByAltText('Captured selfie preview').waitFor()
+ assert.equal(await register.isDisabled(),true)
  await page.getByRole('checkbox').check()
+ assert.equal(await register.isEnabled(),true)
  await button('Create my pass')
  const qr=page.getByAltText('Entry QR code')
  await qr.waitFor()
@@ -196,22 +317,72 @@ try{
  await ticket.getByText('Registered on',{exact:true}).waitFor()
  await ticket.getByText('Registration ID',{exact:true}).waitFor()
  assert.match(await ticket.innerText(),/10:00\s*am IST/i)
+ await page.getByRole('link',{name:'My entry pass',exact:true}).click()
+ assert.equal(new URL(page.url()).hash,'#entry-pass')
+ const metadata=ticket.getByText('Registration ID',{exact:true})
+ assert.ok((await qr.boundingBox()).y<(await metadata.boundingBox()).y)
+ for(const width of [320,390,1280]){
+  await page.setViewportSize({width,height:844})
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+ }
+ await page.setViewportSize({width:390,height:844})
+ assert.ok(await ticket.evaluate(el=>Boolean(el.closest('[aria-label="Participant workspace"]'))))
+ assert.ok(await page.getByRole('heading',{name:'Live event schedule'}).evaluate(el=>Boolean(document.getElementById('entry-pass')?.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)))
  const firstQR=await qr.getAttribute('src')
  await page.reload()
  await qr.waitFor()
  assert.equal(await qr.getAttribute('src'),firstQR)
  console.log('Live camera capture and retake, ticket details, and identical QR after reload passed')
- const file={name:'gate.png',mimeType:'image/png',buffer:await qr.screenshot()}
+ const passRef=(await ticket.locator('.ticket-reference').innerText()).slice(-6)
+ const qrDownload=page.waitForEvent('download')
+ await page.context().setOffline(true)
+ try{await button('Save QR for offline')}finally{await page.context().setOffline(false)}
+ const qrFile=await qrDownload
+ assert.equal(qrFile.suggestedFilename(),'crewpass-entry-qr.png')
+ const file={name:'gate.png',mimeType:'image/png',buffer:await readFile(await qrFile.path())}
+ assert.equal((await sharp(file.buffer).metadata()).format,'png')
+ const calendarDownload=page.waitForEvent('download')
+ await button('Add to Calendar')
+ const calendar=await calendarDownload
+ assert.equal(calendar.suggestedFilename(),'crewpass-event.ics')
+ assert.match(await readFile(await calendar.path(),'utf8'),/BEGIN:VEVENT/)
  await role('demo3')
  assert.equal(await page.getByRole('button',{name:'Billing',exact:true}).count(),0)
  await button('Open scanner')
  await visible('Gate scanner')
- const scan=()=>page.locator('input[type=file]').setInputFiles(file)
+ const lookup=page.getByRole('region',{name:'Attendee lookup'})
+ const query=lookup.getByLabel('Attendee name or pass reference')
+ await query.fill('Never registered applicant')
+ await button('Find attendee')
+ await lookup.getByText('No matching attendees.',{exact:true}).waitFor()
+ await query.fill(passRef)
+ await button('Find attendee')
+ await lookup.getByText('Not checked in',{exact:true}).waitFor()
+ assert.equal(await lookup.getByRole('button',{name:'Allow entry and log reason'}).count(),0)
+ const qrUpload=page.getByLabel('Or scan a QR image')
+ const blank=await sharp({create:{width:140,height:140,channels:3,background:'white'}}).png().toBuffer()
+ await qrUpload.setInputFiles({name:'blank.png',mimeType:'image/png',buffer:blank})
+ await page.getByRole('alert').filter({hasText:'No QR code found'}).waitFor()
+ const scan=()=>qrUpload.setInputFiles(file)
+ let releaseCheck
+ const heldCheck=new Promise(resolve=>{releaseCheck=resolve})
+ await page.route('**/api',async route=>{if(route.request().postDataJSON()?.action==='scan')await heldCheck;await route.continue()})
  await scan()
- await visible('Admitted · admitted')
+ try{
+  await page.getByRole('status').filter({hasText:'Checking pass'}).waitFor()
+  assert.equal(await page.getByRole('button',{name:'Scan pass',exact:true}).isDisabled(),true)
+ }finally{releaseCheck()}
+ await page.locator('.gate-station .result').getByRole('heading',{name:'Admitted',exact:true}).waitFor()
+ await page.unrouteAll({behavior:'wait'})
+ const verdict=page.locator('.gate-verdict')
+ assert.ok((await verdict.boundingBox()).y<(await lookup.boundingBox()).y)
+ assert.ok((await page.getByRole('button',{name:'Scan pass',exact:true}).boundingBox()).height>=48)
  await scan()
- await visible('Denied · duplicate')
- console.log('QR generation, image scanning and duplicate refusal passed')
+ await page.locator('.gate-station .result').getByRole('heading',{name:'Already checked in',exact:true}).waitFor()
+ await query.fill(passRef)
+ await button('Find attendee')
+ await lookup.getByText('Already checked in',{exact:true}).waitFor()
+ console.log('Full attendee lookup, QR scanning and clear duplicate refusal passed')
  await role('demo4')
  await visible('Already checked in')
  assert.equal(await page.getByAltText('Entry QR code').count(),0)

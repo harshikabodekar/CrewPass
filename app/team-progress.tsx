@@ -28,7 +28,7 @@ export function TeamProgress({api,organizer,reviewsOnly=false,openAdd}:{api:Api,
  const selected=team?reports.filter(r=>r.team===team):reports
  const notes=team?reviews.filter(r=>r.team===team):reviews
  return <section className="dashboard team-progress" aria-label={reviewsOnly?'Team reviews':'Team progress'}>
-  <DashTop label={organizer?'Event oversight':'Your team'} title={reviewsOnly?'Team reviews':organizer?'Team progress':'Coordinator progress'} description={organizer?'Track every team and each coordinator’s assigned work.':reviewsOnly?'Read feedback from the event organizer.':'Track the coordinators in your team and read organizer feedback.'} action={organizer&&openAdd?<button className="primary" onClick={openAdd}><Plus/>Add team</button>:undefined}/>
+  <DashTop label={organizer?'Organizer':'Your team'} title={reviewsOnly?'Team reviews':organizer?'Team progress':'Coordinator progress'} description={organizer?'See tasks completed by team and coordinator.':reviewsOnly?'Read feedback from the event organizer.':'See what your coordinators have finished and read organizer feedback.'} action={organizer&&openAdd?<button className="primary" onClick={openAdd}><Plus/>Add team</button>:undefined}/>
   {loading&&<p role="status">Loading team progress…</p>}{error&&<p className="expense-message" role="alert">{error}</p>}
   {organizer&&teams.length>0&&<label className="track-filter">Filter by team<select value={team} onChange={e=>selectTeam(e.target.value)}><option value="">All teams</option>{teams.map(t=><option key={t}>{t}</option>)}</select></label>}
   {!reviewsOnly&&!loading&&<div className="track-grid">{selected.map(r=><article className="dash-panel" key={r.team}>

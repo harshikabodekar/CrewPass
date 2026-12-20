@@ -1,0 +1,52 @@
+.page{min-height:100dvh;background:var(--event-bg);color:#151426;padding:24px 16px 64px}
+.frame{width:min(100%,1080px);margin:0 auto}
+.masthead{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:16px;padding:10px 14px;background:#fff;border-radius:14px}
+.masthead>span,.kicker,.passLabel{font-size:11px;font-weight:800;letter-spacing:.14em}
+.brand{display:flex;align-items:center;gap:8px;font-size:1.13rem;font-weight:850;letter-spacing:-.04em}
+.brand svg{width:22px;height:22px}
+.poster{position:relative;isolation:isolate;overflow:hidden;border-radius:28px;background:#1c1732;color:#fff;box-shadow:0 14px 48px #20223924}
+.pattern{position:absolute;inset:0;z-index:-1;opacity:.8;background:linear-gradient(100deg,#100b22 5%,#120e27e6 43%,transparent 100%),repeating-linear-gradient(130deg,transparent 0 17px,var(--event-accent) 19px 20px,transparent 22px 42px),var(--event-primary)}
+.posterBody{padding:clamp(24px,7vw,76px);min-height:clamp(260px,34vw,395px);display:flex;align-items:flex-start;justify-content:center;flex-direction:column}
+.poster h1{max-width:13ch;font-size:clamp(2.4rem,9vw,6rem);letter-spacing:-.075em;margin:12px 0 8px;line-height:.98;text-wrap:balance}
+.logo{display:block;object-fit:contain;border-radius:12px;background:#fff;padding:6px;margin-bottom:16px}
+.kicker{display:inline-block;border:1px solid #ffffff6b;padding:5px 10px;border-radius:999px;margin:0}
+.posterVenue{color:#fff;font-size:clamp(1rem,2vw,1.27rem);font-weight:650;margin:12px 0 0;overflow-wrap:anywhere}
+.details{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:18px;margin-top:18px;align-items:start}
+.information,.registration{background:#fff;border:1px solid #dedde8;border-radius:22px;padding:clamp(18px,4vw,34px)}
+.information h2,.registration h2{font-size:clamp(1.48rem,3vw,2rem);letter-spacing:-.04em;margin:0 0 14px}
+.description,.registration p{color:#4a4660;overflow-wrap:anywhere}
+.description{white-space:pre-wrap}
+.facts{display:grid;gap:13px;padding:0;margin:22px 0}
+.facts div{display:grid;grid-template-columns:88px 1fr;gap:9px;align-items:start;border-top:1px solid #ebebf2;padding-top:12px}
+.facts dt{display:flex;align-items:center;gap:7px;font-weight:750}
+.facts dd{margin:0;overflow-wrap:anywhere}
+.utilities{display:flex;flex-wrap:wrap;gap:8px}
+.utilities a,.cta{border:1px solid #dedde8;text-decoration:none;min-height:44px;padding:8px 14px}
+.utilities a{background:#f6f5fa;color:#252042;text-align:center}
+.utilities a:hover{background:#eae7f5}
+.utilities a svg,.cta svg{width:16px;height:16px}
+.registration{border-top:6px solid var(--event-primary)}
+.passLabel{margin-bottom:9px}
+.registration .cta{justify-content:space-between;color:#fff;background:#242041;margin-top:18px}
+.registration .cta:hover{background:#3a3156}
+.page :focus-visible{outline:3px solid #5828c1;outline-offset:3px}
+@media(max-width:650px){.details{grid-template-columns:minmax(0,1fr)}.registration{grid-row:1}.poster{border-radius:18px}.pattern{background:linear-gradient(100deg,#100b22 5%,#120e27c9 75%,transparent 100%),repeating-linear-gradient(130deg,transparent 0 17px,var(--event-accent) 19px 20px,transparent 22px 42px),var(--event-primary)}}
+
+
+.schedule{margin-top:18px;background:#fff;border:1px solid #dedde8;border-radius:22px;padding:clamp(18px,4vw,34px)}
+.schedule h2{font-size:clamp(1.48rem,3vw,2rem);letter-spacing:-.04em;margin:0 0 5px}
+.schedule h3{font-size:1.03rem;margin:22px 0 8px}
+.scheduleNote{color:#4a4660;margin:0;font-size:.9rem}
+.slots{padding:0;margin:0;list-style:none}
+.slots li{display:grid;grid-template-columns:minmax(94px,.45fr) minmax(0,1fr);gap:12px;align-items:start;border-top:1px solid #ebebf2;padding:12px 0}
+.slots li p{margin:4px 0 0;color:#4a4660;overflow-wrap:anywhere}
+.slotTime{font-size:.9rem;font-weight:700}
+.page[data-template="sunrise"] .pattern{opacity:.50;background:repeating-radial-gradient(ellipse at 87% 92%,transparent 0 17px,var(--event-accent) 19px 22px,transparent 25px 29px)}
+.page[data-template="minimal"] .poster{border-radius:1rem}
+.page[data-template="minimal"] .pattern{opacity:.16;background:linear-gradient(90deg,transparent 96%,var(--event-accent) 97%),linear-gradient(transparent 96%,var(--event-accent) 97%);background-size:2rem 2rem}
+.page[data-template="night"] .pattern{opacity:.48;background:radial-gradient(circle at 80% 25%,var(--event-accent) 0 1px,transparent 2px);background-size:17px 19px}
+.page[data-template="night"] .posterBody{margin-inline:auto;text-align:center}
+.page[data-template="night"] .logo{margin-inline:auto}
+
+.masthead{background:#000021;color:#f5f7ff}
+.brand img{display:block;width:min(154px,47vw);height:auto}

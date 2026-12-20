@@ -1,0 +1,65 @@
+
+.event-experience{display:grid;gap:14px;min-width:0}
+.event-experience fieldset{margin:0;min-width:0;gap:11px}
+.event-experience legend{padding:0 6px;font-weight:750}
+.event-experience small{line-height:1.5;overflow-wrap:anywhere}
+.event-experience .event-experience-check,.event-experience-options label{display:flex;align-items:flex-start;gap:9px;cursor:pointer}
+.event-experience input[type=checkbox],.event-experience input[type=radio]{width:auto;min-height:0;height:17px;margin:2px 0 0;flex:none;accent-color:var(--accent)}
+.event-experience-clear{justify-self:start}
+.event-experience-swatches,.event-experience-colors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.event-experience-swatches button{min-height:44px;display:flex;align-items:center;justify-content:flex-start;gap:7px;text-align:left;font-size:13px;padding:8px;min-width:0;white-space:normal}
+.event-experience-swatches button[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:-2px}
+.event-experience-chip{display:inline-block;width:18px;height:18px;border:3px solid;border-radius:50%;flex:none;vertical-align:middle}
+.event-experience input[type=color]{width:100%;min-height:44px;padding:5px;cursor:pointer}
+.event-experience-preview{position:relative;display:grid;justify-items:start;gap:9px;min-width:0;overflow:hidden;padding:17px;border:1px solid var(--edge);border-radius:16px;background:var(--event-bg);color:var(--event-fg)}
+.event-experience-preview::after{content:'';position:absolute;inset:0 0 0 auto;width:8px;background:var(--event-accent)}
+.event-experience-preview img{object-fit:contain;border-radius:8px;background:#fff;padding:3px}
+.event-experience-preview small{color:inherit;font-size:10px;font-weight:800;letter-spacing:.1em}
+.event-experience-preview strong{font-size:clamp(20px,4vw,28px);line-height:1.1}
+.event-experience-sample{background:var(--event-primary);color:var(--event-btn-fg);font-size:12px;font-weight:700;border-radius:20px;padding:7px 11px}
+.event-experience details{padding:10px;border:1px solid var(--edge);border-radius:12px}
+.event-experience summary{cursor:pointer;font-weight:700}
+.event-experience details[open]>*+*{margin-top:7px}
+.event-experience details small{display:block}
+.event-experience-draft{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.event-experience-options{display:grid;gap:7px}
+.event-experience-options label{border:1px solid var(--edge);border-radius:11px;min-height:44px;padding:8px}
+.event-experience-options small{display:block;font-weight:400}
+.event-experience-note{background:var(--soft);border:1px solid var(--edge);border-radius:10px;padding:8px}
+@media(max-width:390px){.event-experience-colors{grid-template-columns:1fr}}
+/* Create/edit event: separate guest-facing settings from admission decisions. */
+.event-experience fieldset{padding:14px;gap:13px;background:var(--surface)}
+.event-experience legend{font-size:15px;letter-spacing:-.02em}
+.event-experience label,.event-experience small{min-width:0}
+.event-experience :is(input,textarea,select,button,summary):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.event-experience-intro{display:grid;gap:4px}
+.event-experience-intro span{font-size:10px;letter-spacing:.14em;font-weight:800;color:var(--accent)}
+.event-experience-intro p{margin:0;font-size:13px;color:var(--muted)}
+.event-experience-visibility{display:grid;gap:6px;padding:12px;border:1px solid var(--edge);border-radius:12px;background:var(--soft)}
+.event-experience-visibility>strong{font-size:13px}
+.event-experience-visibility small{display:block;margin:0 0 4px 26px;color:var(--muted);font-size:12px}
+.event-experience-subheading{display:grid;gap:3px;margin-top:3px}
+.event-experience-subheading small{color:var(--muted);font-size:12px}
+.event-experience input[type=file]{max-width:100%;padding:8px;font-size:13px}
+.event-experience input[type=file]::file-selector-button{border:0;border-radius:7px;background:var(--soft);color:var(--fg);font:inherit;font-weight:650;padding:6px 8px;margin-inline-end:8px}
+.event-experience .event-experience-check{padding:4px 0}
+.event-experience details{padding:0 10px 8px}
+.event-experience summary{min-height:44px;padding:11px 0;font-size:13px}
+.event-experience-review{display:grid;gap:8px;padding:10px;border:1px solid var(--edge);border-radius:14px;background:var(--bg)}
+.event-experience-preview-toolbar{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;font-size:12px}
+.event-experience-visibility-status{border:1px solid var(--edge);color:var(--muted);padding:2px 6px;border-radius:12px;font-size:10px}
+.event-experience-preview-tabs{display:flex;align-items:center;gap:5px}
+.event-experience-preview-tabs button{min-height:38px;padding:0 7px;border:1px solid var(--edge);font-size:12px}
+.event-experience-preview-tabs button[aria-pressed=true]{background:var(--soft);color:var(--fg);border-color:var(--accent)}
+.event-experience-preview{isolation:isolate;padding:16px;min-height:132px;align-content:center}
+.event-experience-preview::after{display:none}
+.event-experience-preview>*:not(.event-experience-art){z-index:1}
+.event-experience-art{position:absolute;inset:0 0 0 auto;z-index:-1;width:40%;height:100%;border-radius:0;background:repeating-radial-gradient(circle at 115% 115%,transparent 0 10px,var(--event-accent) 10px 12px);opacity:.15;pointer-events:none;mask-image:linear-gradient(to right,transparent 4%,black)}
+.event-experience-preview-pass{border-inline-start:6px solid var(--event-accent)}
+.event-experience-preview-pass .event-experience-sample{background:var(--event-accent);color:var(--event-accent-fg)}
+.event-experience-options label{background:var(--bg);padding:9px}
+.event-experience-options label.is-selected{border-color:var(--accent);background:var(--soft)}
+.event-experience-options label>span{display:block}
+.event-experience-options label small{color:var(--muted)}
+.event-experience-note{display:grid;gap:4px;border-inline-start:3px solid var(--accent);padding:9px}
+.event-experience-note small{display:block;color:var(--fg)}

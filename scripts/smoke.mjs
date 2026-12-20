@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import sharp from 'sharp'
 import {randomUUID} from 'node:crypto'
 const api=async(role,action,data={},expect=200)=>{
- const r=await fetch('http://127.0.0.1:3000/api',{method:'POST',headers:{Authorization:'Bearer demo'+role,'Content-Type':'application/json'},body:JSON.stringify({action,...data})})
+ const r=await fetch(new URL('/api',process.env.CREWPASS_TEST_URL||'http://127.0.0.1:3000'),{method:'POST',headers:{Authorization:'Bearer demo'+role,'Content-Type':'application/json'},body:JSON.stringify({action,...(action==="scan"?{requestId:crypto.randomUUID()}:{}),...data})})
  const x=await r.json()
  assert.equal(r.status,expect,JSON.stringify(x).slice(0,150))
  return x
@@ -32,7 +32,7 @@ assert.equal((await api(4,'pass',{event})).token,token)
 assert.equal(pass.ticket.event_date,'2030-01-01')
 assert.equal(pass.ticket.event_time,'09:30')
 assert.ok(Number.isFinite(Date.parse(pass.ticket.registered_at)))
-await api(4,'scan',{event,token},400)
+await api(4,'scan',{event,token},403)
 assert.equal((await api(3,'scan',{event,token:token+'x'})).result,'invalid')
 const pair=await Promise.all([1,2].map(()=>api(3,'scan',{event,token})))
 assert.deepEqual(pair.map(x=>x.result).sort(),['admitted','duplicate'])

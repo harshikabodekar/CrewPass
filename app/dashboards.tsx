@@ -1,18 +1,25 @@
 import {Activity,ArrowRight,CalendarDays,CheckCircle2,ClipboardList,Clock3,MapPin,ScanLine,Sparkles,Ticket,Users} from 'lucide-react'
 import type {ReactNode} from 'react'
 
-export function WelcomeArt(){
- return <aside className="welcome-art" aria-hidden="true">
-  <div className="welcome-index"><Ticket/> CREWPASS <span>EVENT OPERATIONS / 01</span></div>
-  <div className="welcome-ticket"><div>ALL ACCESS <Ticket/></div><strong>Showtime.</strong><div>THE CREW MAKES IT HAPPEN.<span className="ticket-barcode"/></div></div>
-  <div className="welcome-copy"><p>BUILT FOR EVENT DAY</p><strong>Big events.<br/>Clear roles.</strong><span>One place for the work backstage and the experience out front.</span></div>
- </aside>
+export function LandingIntro(){
+ return <section className="landing-intro" aria-labelledby="landing-title">
+  <div className="landing-venue"><div className="landing-heading">
+   <h1 id="landing-title">CrewPass</h1>
+   <p>Plan events, assign tasks, and check guests in.</p>
+   <a className="landing-entry" href="#crewpass-access">Get started<ArrowRight aria-hidden="true"/></a>
+  </div><p className="venue-tagline">For the crew behind the event.</p></div>
+  <ul className="landing-runbook" aria-label="CrewPass features">
+   <li><span className="runbook-step"><Sparkles aria-hidden="true"/></span><span>AI task drafts</span></li>
+   <li><span className="runbook-step"><CalendarDays aria-hidden="true"/></span><span>Live schedule</span></li>
+   <li><span className="runbook-step"><ScanLine aria-hidden="true"/></span><span>QR passes</span></li>
+  </ul>
+ </section>
 }
 export function Metrics({items}:{items:[string,string|number][]}){
  return <div className="role-metrics hi-metrics">{items.map(([name,value])=><article key={name}><small>{name}</small><b>{value}</b></article>)}</div>
 }
 export function DashTop({label,title,description,action}:{label:string,title:string,description:string,action?:ReactNode}){
- return <div className="dash-top"><div><span className="dash-label"><Activity size={14}/>{label}</span><h2>{title}</h2><p>{description}</p></div>{action}</div>
+ return <div className="dash-top"><div><span className="dash-label">{label}</span><h2>{title}</h2>{description&&<p>{description}</p>}</div>{action}</div>
 }
 type Destination = {title:string,detail:string,icon:typeof Users,go:()=>void}
 export function Destinations({items}:{items:Destination[]}){
