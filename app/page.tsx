@@ -1,34 +1,43 @@
 'use client'
 import {useEffect,useLayoutEffect,useState,useRef,type CSSProperties} from 'react'
-import {createClient} from '@supabase/supabase-js'
+import type {SupabaseClient} from '@supabase/supabase-js'
+import dynamic from 'next/dynamic'
 import {Ticket,LayoutGrid,Users,ScanLine,Sparkles,Plus,Phone,ArrowRight,CalendarDays,MapPin,Sun,Moon,Mic,Bell,Download,X,Copy,Clock3,MessageCircle,LogOut,Check,Send,AudioLines,ShieldCheck} from 'lucide-react'
 import {ReceiptText,ChartNoAxesColumnIncreasing} from 'lucide-react'
-import {TeamProgress} from './team-progress'
-import {SecondaryTeams} from './secondary-teams'
 import {AccountMenu,AvatarField} from './account-ui'
 import {WorkspaceNavigation} from './workspace-navigation'
 import {useSingleFlight} from './use-single-flight'
 import {useWorkspacePages} from './use-workspace-pages'
 import {ApiRequestError,useRetryableMutation} from './use-retryable-mutation'
-import {Billing} from './billing'
 import {EventExperienceFields} from './event-experience'
 import {RegistrationAccessFields} from './registration-access'
 import {modeForEvent} from '../lib/registration-access.mjs'
 import {createStateRefresh,stateDelayMs,stateMinIntervalMs,stateRealtimeTables} from '../lib/state-refresh.mjs'
-import {EventReport} from './event-report'
 import {EventUpdates,UpdateComposer} from './event-updates'
-import {WorkshopBookings} from './workshops'
 import {SpecialInvites,GuestInviteNotice,readGuestInvite,forgetGuestInvite} from './special-invites'
 import {festivalDays} from '../lib/admission-days.mjs'
-import {Gate,Pass,Selfie} from './entry'
 import {oauthReturnTo} from '../lib/auth.mjs'
 import {loginRoles,roleName,roleIntent,Timeline,type Slot} from './role-ui'
 import {LandingIntro,DashTop,Metrics,Destinations,FocusQueue,NavigationIcons} from './dashboards'
+const workspaceLoading=()=> <p role='status' className='workspace-loading'>Loading this section...</p>
+const TeamProgress=dynamic(()=>import('./team-progress').then(module=>module.TeamProgress),{loading:workspaceLoading})
+const SecondaryTeams=dynamic(()=>import('./secondary-teams').then(module=>module.SecondaryTeams),{loading:workspaceLoading})
+const Billing=dynamic(()=>import('./billing').then(module=>module.Billing),{loading:workspaceLoading})
+const EventReport=dynamic(()=>import('./event-report').then(module=>module.EventReport),{loading:workspaceLoading})
+const WorkshopBookings=dynamic(()=>import('./workshops').then(module=>module.WorkshopBookings),{loading:workspaceLoading})
+const Gate=dynamic(()=>import('./entry').then(module=>module.Gate),{loading:workspaceLoading})
+const Pass=dynamic(()=>import('./entry').then(module=>module.Pass),{loading:workspaceLoading})
+const Selfie=dynamic(()=>import('./entry').then(module=>module.Selfie),{loading:workspaceLoading})
 type R=Record<string,any>
 type VoiceSession={recorder?:MediaRecorder;stream?:MediaStream;timer?:ReturnType<typeof setTimeout>}
 const url=process.env.NEXT_PUBLIC_SUPABASE_URL
-const client=url?createClient(url,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{auth:{flowType:'pkce'}}):null
-const demo=!client&&process.env.NODE_ENV==='development'
+let browserClient:Promise<SupabaseClient>|undefined
+function loadBrowserClient(){
+ return browserClient??=import('@supabase/supabase-js').then(({createClient})=>
+  createClient(url!,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{auth:{flowType:'pkce'}})
+ ).catch(error=>{browserClient=undefined;throw error})
+}
+const demo=!url&&process.env.NODE_ENV==='development'
 const readDeadlineMs=7_000
 const connectionMessage=()=>typeof navigator!=='undefined'&&!navigator.onLine
  ?'You’re offline. Connect to the internet and try again.'
@@ -66,6 +75,8 @@ function Form({submit,children}:{submit:(v:any)=>any,children:React.ReactNode}){
  return <form onSubmit={e=>{e.preventDefault();submit(Object.fromEntries(new FormData(e.currentTarget)))}}>{children}</form>
 }
 export default function Home(){
+ const [client,setClient]=useState<SupabaseClient|null>(null)
+ const [roleReady,setRoleReady]=useState(false)
  const [token,T]=useState(''),[events,E]=useState<R[]>([]),[event,V]=useState(''),[data,D]=useState<R>({}),[me,M]=useState<R>({})
  const [tab,setTab]=useState('Dashboard'),[modal,O]=useState(''),[error,F]=useState(''),[busy,W]=useState(false),[email,H]=useState(''),[ready,Y]=useState(false)
  const [sessionIssue,setSessionIssue]=useState(''),[sessionAttempt,retrySession]=useState(0)
@@ -153,17 +164,33 @@ export default function Home(){
   const onInviteHash=()=>{const u=new URL(location.href);if(u.searchParams.get('join')==='guest'&&u.hash){const next=readGuestInvite(u);if(next!==inviteRef.current){inviteRef.current=next;setGuestValid(false);setGuestInvite(next)}}}
   window.addEventListener('hashchange',onInviteHash)
   K(localStorage.theme==='dark')
-  setIntent(['guest','attendee'].includes(p.get('join')||'')?'attendee':roleIntent(sessionStorage.loginRole))
+  setIntent(current=>current||(['guest','attendee'].includes(p.get('join')||'')?'attendee':roleIntent(sessionStorage.loginRole)))
+  setRoleReady(true)
   if(demo)T(sessionStorage.role||'')
-  if(!client)setAuthReady(true)
-  const sub=client?.auth.onAuthStateChange((_,s)=>{
-   authResolved.current=true;setSessionIssue('');T(s?.access_token||'');setAuthReady(true)
-   if(!s){D({});M({});E([]);H('');Y(false);setAuthMode(null)}
-  })
+  if(!url)setAuthReady(true)
   if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{})
   const offer=(e:Event)=>{e.preventDefault();I(e)};window.addEventListener('beforeinstallprompt',offer)
-  return ()=>{sub?.data.subscription.unsubscribe();window.removeEventListener('beforeinstallprompt',offer);window.removeEventListener('hashchange',onInviteHash)}
+  return ()=>{window.removeEventListener('beforeinstallprompt',offer);window.removeEventListener('hashchange',onInviteHash)}
  },[])
+ useEffect(()=>{
+  if(!url||client)return
+  const attempt=new AbortController()
+  const message=()=>!navigator.onLine?connectionMessage():"CrewPass couldn't check your session. Try again to continue."
+  setSessionIssue('')
+  if(!navigator.onLine)setSessionIssue(message())
+  else void readWithinDeadline(loadBrowserClient,attempt.signal).then(next=>{
+   if(!attempt.signal.aborted)setClient(next)
+  }).catch(()=>{if(!attempt.signal.aborted)setSessionIssue(message())})
+  return ()=>attempt.abort()
+ },[client,sessionAttempt])
+ useEffect(()=>{
+  if(!client)return
+  const sub=client.auth.onAuthStateChange((event,s)=>{
+   authResolved.current=true;setSessionIssue('');T(s?.access_token||'');setAuthReady(true)
+   if(!s){D({});M({});E([]);Y(false);if(event!=='INITIAL_SESSION'){H('');setAuthMode(null)}}
+  })
+  return ()=>sub.data.subscription.unsubscribe()
+ },[client])
  useEffect(()=>{
   if(!client||authReady)return
   const attempt=new AbortController()
@@ -176,7 +203,7 @@ export default function Home(){
    authResolved.current=true;setSessionIssue('');T(data.session?.access_token||'');setAuthReady(true)
   }).catch(()=>{if(!attempt.signal.aborted&&!authResolved.current)setSessionIssue(message())})
   return ()=>attempt.abort()
- },[authReady,sessionAttempt])
+ },[client,authReady,sessionAttempt])
  useEffect(()=>{
   if(!token){setListIssue('');return}
   const attempt=new AbortController()
@@ -367,18 +394,19 @@ export default function Home(){
  {error&&<div className="error request-toast"><span role="alert">{error}</span><button type="button" aria-label="Dismiss message" onClick={()=>F('')}><X aria-hidden="true"/></button></div>}
  <main className="wrap">
  {saved&&token&&<div className="signin-strip" role="status">{saved}<button onClick={()=>setSaved('')}>Dismiss</button></div>}
-  {!authReady?<section className="panel narrow" aria-label="CrewPass session">{sessionIssue?<div className="request-recovery"><p role="alert">{sessionIssue}</p><button type="button" className="soft" onClick={()=>retrySession(v=>v+1)}>Retry session</button></div>:<p role="status">Checking your session...</p>}</section>:!token?
+ {!token?
  <div className="landing-grid"><LandingIntro/><section className="panel narrow auth-welcome landing-auth" id="crewpass-access" aria-labelledby="auth-title" tabIndex={-1}>
  <div>
  <h2 id="auth-title">{email?'Check your email':authMode==='login'?'Log in to CrewPass':authMode==='signup'?'Create your CrewPass account':'Access CrewPass'}</h2>
  <p>{email?`Enter the one-time code sent to ${email}.`:authMode?'Use an email code to continue. No password needed.':''}</p>
  </div>
- {!email&&<fieldset className="role-choice-set"><legend>Choose your role</legend><div className="role-choice-grid">{loginRoles.map(([id,label,detail])=><label className={intent===id?'chosen':''} key={id}><input type="radio" name="login-role" checked={intent===id} onChange={()=>{setIntent(id);sessionStorage.loginRole=id;F('')}}/><span><b>{label}</b><small>{detail}</small></span></label>)}</div><small className="access-note"><ShieldCheck aria-hidden="true"/><span>Choosing a role doesn’t grant access to an event.</span></small></fieldset>}
+ {!authReady&&<section aria-label="CrewPass session">{sessionIssue?<div className="request-recovery"><p role="alert">{sessionIssue}</p><button type="button" className="soft" onClick={()=>retrySession(v=>v+1)}>Retry session</button></div>:<p role="status">Checking your session...</p>}</section>}
+ {!email&&<fieldset className="role-choice-set" disabled={!roleReady}><legend>Choose your role</legend><div className="role-choice-grid">{loginRoles.map(([id,label,detail])=><label className={intent===id?'chosen':''} key={id}><input type="radio" name="login-role" checked={intent===id} onChange={()=>{setIntent(id);sessionStorage.loginRole=id;F('')}}/><span><b>{label}</b><small>{detail}</small></span></label>)}</div><small className="access-note"><ShieldCheck aria-hidden="true"/><span>Choosing a role doesn’t grant access to an event.</span></small></fieldset>}
  {!authMode?<div className="auth-choices">
  <button className="primary" type="button" disabled={!intent} onClick={()=>{F('');setAuthMode('login')}}>Log in<ArrowRight/></button>
  <button className="soft" type="button" disabled={!intent} onClick={()=>{F('');setAuthMode('signup')}}>Sign up</button>
  </div>:<><Form submit={v=>work(async()=>{
-  if(!client)return
+  if(!authReady||!client)return
   if(email){
    const {error}=await client.auth.verifyOtp({email,token:String(v.code).trim(),type:'email'})
    if(error)throw error
@@ -390,12 +418,12 @@ export default function Home(){
   }
  })}>
  {email?<label>One-time code<input key="otp" name="code" required inputMode="numeric" autoComplete="one-time-code" autoFocus/></label>:<label>Email address<input key="email" type="email" required name="email" autoComplete="email" placeholder="you@example.com" autoFocus/></label>}
- <button className="primary" disabled={busy||!client}>{email?'Verify code':'Email me a code'}<ArrowRight/></button>
- {!client&&<small>Live email sign-in is not connected here.</small>}
+ <button className="primary" disabled={busy||!authReady||!client}>{email?'Verify code':'Email me a code'}<ArrowRight/></button>
+ {!url&&<small>Live email sign-in is not connected here.</small>}
  </Form><button className="auth-back" type="button" disabled={busy} onClick={()=>{F('');if(email)H('');else setAuthMode(null)}}>{email?'Change email':'Back'}</button></>}
  {!email&&intent==='attendee'&&<small>Email-code sign-in is required to get a participant pass.</small>}
- {!email&&intent!=='attendee'&&<button className="soft" type="button" disabled={busy||!client||!intent} onClick={()=>work(async()=>{
-  if(!client)return
+ {!email&&intent!=='attendee'&&<button className="soft" type="button" disabled={busy||!authReady||!client||!intent} onClick={()=>work(async()=>{
+  if(!authReady||!client)return
   const {error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo:oauthReturnTo(location.href)}})
   if(error)throw error
  })}>Continue with Google</button>}
