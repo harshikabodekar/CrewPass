@@ -392,3 +392,9 @@
 .app .request-recovery p{margin:0}
 .app .request-toast{display:flex;align-items:center;gap:.75rem;overflow-wrap:anywhere}
 .app .request-toast button{color:inherit;background:transparent;border:1px solid currentColor;min-width:40px}
+
+.app .crew-directory-heading{gap:12px 16px;margin-block-end:16px}
+.app .crew-directory-heading h2{margin:0}
+.app .crew-invite-button{min-height:44px;flex:none;box-shadow:0 4px 10px color-mix(in srgb,var(--accent) 23%,transparent)}
+.app .invite-link-actions{display:grid;gap:10px;margin-block-start:16px;min-width:0}
+.app .invite-link-actions > :is(a,button){width:100%;min-width:0;min-height:44px;text-align:center;white-space:normal}

@@ -6,10 +6,14 @@ import {AiError,liveAiEnabled,type AiUsage} from '../../lib/ai-provider'
 import {withAiGuard} from '../../lib/ai-guard'
 import {requestTrace,REQUEST_ID_HEADER} from '../../lib/request-observability.mjs'
 import {boundedJson,isAiAction,normalizeAiInput,RequestInputError} from '../../lib/ai-request.mjs'
-import {canonicalRole,parseExperience,registrationBlock} from '../../lib/event-experience.mjs'
+import {normalizeEventPhone} from '../../lib/event-phone.mjs'
+import {canonicalRole,NewEventInputError,parseNewEvent,parseExperience,registrationBlock} from '../../lib/event-experience.mjs'
 import {lookupAttendees} from '../../lib/gate'
 import {accessBlock,modeForEvent,parseRegistrationAccess} from '../../lib/registration-access.mjs'
 import {myWorkshops,workshopChange} from '../../lib/workshop'
+import {teamHelp} from '../../lib/team-help'
+import {nudgePhonePush,phonePushAction} from '../../lib/phone-push'
+import {organizerInviteAction} from '../../lib/organizer-invites'
 import {guestInviteAction,redeemGuestInvite} from '../../lib/guest-invites'
 import {festivalDays,selectedAdmissionDays,istDay} from '../../lib/admission-days.mjs'
 import {createHash,randomUUID} from 'node:crypto'
@@ -72,7 +76,10 @@ export async function POST(req:Request){
    email=user+'@example.test'
   }else{
    if(!token&&(aiAction||retryOperation))throw new RequestInputError(401,'auth_required','Sign in again.')
-   const {data}=await admin().auth.getUser(token)
+   if(!token)throw new RequestInputError(401,'auth_required','Sign in again.')
+   const {data,error:authError}=await admin().auth.getUser(token)
+   if(authError?.code==='session_not_found'||authError?.name==='AuthSessionMissingError')
+    throw new RequestInputError(401,'session_ended','Your session ended. Sign in again.')
    if((aiAction||retryOperation)&&!(data.user?.email_confirmed_at&&data.user.email))throw new RequestInputError(401,'auth_required','Sign in again.')
    check(data.user?.email_confirmed_at&&data.user.email,'Sign in again')
    user=data.user.id;email=data.user.email
@@ -97,6 +104,7 @@ export async function POST(req:Request){
    if(e instanceof AiError&&e.retryAfterSeconds)extra['Retry-After']=String(e.retryAfterSeconds)
    return reply({error:e.message,code:e.code},e.status,e.code,extra)
   }
+  if(e instanceof NewEventInputError)return reply({error:e.message,code:'event_input_required'},400,'event_input_required')
   if(e instanceof InvalidStateCursor)
    return reply({error:'That page is out of date. Refresh the event and try again.',code:'invalid_state_cursor'},400,'invalid_state_cursor')
   if(aiAction)return reply({error:'AI is temporarily unavailable. Try again or continue without it.',code:'ai_unavailable'},503,'ai_unavailable')
@@ -110,11 +118,17 @@ export async function POST(req:Request){
 }
 async function run(b:any,user:string,email:string){
  const {action,event}=b
- const me=(await rows('profiles',{id:user}))[0]
- const mine:Record<string,any>[]=(await rows('memberships',{user})).map(m=>({...m,role:canonicalRole(m.role)}))
- async function profile(crew:boolean){
-  const full_name=required(b.name),phone=str(b.phone,18)
-  check(full_name.split(/\s+/).length>=2,'Include your surname')
+ if(action==='team_help_list'||action==='team_help_respond')return teamHelp(b,user)
+ if(['push_status','push_subscribe','push_unsubscribe'].includes(action))return phonePushAction(b,user)
+ if(['organizer_invite_list','organizer_invite_create','organizer_invite_check','organizer_invite_accept','organizer_invite_revoke'].includes(action))return organizerInviteAction(b,user,email)
+ const [profiles,memberships]=action==='list'
+  ?await Promise.all([rows('profiles',{id:user}),rows('memberships',{user})])
+  :[await rows('profiles',{id:user}),await rows('memberships',{user})]
+ const me=profiles[0]
+ const mine:Record<string,any>[]=memberships.map(m=>({...m,role:canonicalRole(m.role)}))
+ async function profile(crew:boolean,validatedPhone?:string){
+  const full_name=required(b.name),phone=validatedPhone??str(b.phone,18)
+  if(action!=='create')check(full_name.split(/\s+/).length>=2,'Include your surname')
   if(crew)check(/^\+?\d{7,15}$/.test(phone),'Enter a valid phone number')
   const values={full_name,email,phone:phone||me?.phone||''}
   if(me)await update('profiles',{id:user},values)
@@ -139,20 +153,22 @@ async function run(b:any,user:string,email:string){
  }
  if(action==='create'){
   const {mode,methods,domains}=parseRegistrationAccess(b)
-  check(/^\d{4}-\d\d-\d\d$/.test(b.date),'Check event date')
-  const experience={...parseExperience(b),accessMode:mode}
-  await profile(true)
-  const id=await insert('events',[{name:required(b.title),venue:required(b.venue),date:b.date,experience,...(b.startTime?{start_time:eventTime(b.startTime)}:{}),verification_methods:methods,allowed_email_domains:domains,teams:teamList(['Core',...str(b.teamNames,1800).split(',')]).slice(0,25)}])
+  const {experience,...details}=parseNewEvent(b)
+  let phone:string
+  try{phone=normalizeEventPhone(b.phoneCountry,b.phoneLocal)}catch(e){throw new RequestInputError(400,'invalid_event_phone',e instanceof Error?e.message:'Enter a valid phone number.')}
+  await profile(true,phone)
+  const id=await insert('events',[{...details,...(!demo?{owner_id:user}:{}),experience:{...experience,accessMode:mode},verification_methods:methods,allowed_email_domains:domains,teams:teamList(['Core',...str(b.teamNames,1800).split(',')]).slice(0,25)}])
   await insert('memberships',[{user,event:id,role:'organiser',designation:'Organiser',team:'Core',status:'approved'}])
   return {id}
  }
  if(action==='list'){
   const ids=[...new Set([...mine.map(m=>m.event),...(event?[required(event)]:[])])]
   const events=(await Promise.all(ids.map(id=>rows('events',{id})))).flat().map(e=>{
-   if(mine.some(m=>m.event===e.id&&m.role==='organiser'&&m.status==='approved'))return e
-   if(!e.experience?.pricing)return e
+   const {owner_id,...visible}=e
+   if(mine.some(m=>m.event===e.id&&m.role==='organiser'&&m.status==='approved'))return {...visible,owner:owner_id===user}
+   if(!e.experience?.pricing)return visible
    const {studentDomains,...pricing}=e.experience.pricing
-   return {...e,experience:{...e.experience,pricing}}
+   return {...visible,experience:{...e.experience,pricing}}
   })
   return {events,me:await accountView(me,email),memberships:mine.map(({event,role,status})=>({event,role,status}))}
  }
@@ -213,6 +229,7 @@ async function run(b:any,user:string,email:string){
   const body=str(b.body,600)
   check(body,'Enter an event update')
   await insert('event_announcements',[{event,author:user,audience:b.audience,target,title:required(b.title),body,created_at:new Date().toISOString()}])
+  nudgePhonePush()
   return {ok:true}
  }
  async function announcements(){
@@ -438,6 +455,7 @@ async function run(b:any,user:string,email:string){
    return {event,title:required(t.title),description:str(t.description,800),team:required(t.team),assignee:t.assignee||null,due_at:new Date(t.due_at).toISOString(),status:'assigned'}
   })
   await insert('tasks',batch)
+  nudgePhonePush()
   return
  }
  if(action==='state'){
@@ -457,11 +475,11 @@ async function run(b:any,user:string,email:string){
  const mayManageTask=role==='organiser'||role==='lead'&&sameTeam(task?.team,member?.team)
  if(action==='status'){
   check(task&&(task.assignee===user||mayManageTask)&&['accepted','stuck','done'].includes(b.status))
-  await update('tasks',{event,id:task.id},{status:b.status});return
+  await update('tasks',{event,id:task.id},{status:b.status});nudgePhonePush();return
  }
  if(action==='owner'){
   check(mayManageTask&&task&&approved.some(m=>m.user===b.assignee&&canAssignMember(m)))
-  await update('tasks',{event,id:task.id},{assignee:b.assignee,status:'assigned'});return
+  await update('tasks',{event,id:task.id},{assignee:b.assignee,status:'assigned'});nudgePhonePush();return
  }
  if(action==='message'){
   const requestId=operationId(b.requestId)

@@ -64,7 +64,7 @@ async function logoData(file:File) {
  }finally{logo.close()}
 }
 
-export function EventExperienceFields({api,initial,appearanceOnly=false}:{api:Api;initial?:Experience;appearanceOnly?:boolean}) {
+export function EventExperienceFields({api,initial,appearanceOnly=false,creating=false}:{api:Api;initial?:Experience;appearanceOnly?:boolean;creating?:boolean}) {
  const id=useId()
  const [theme,setTheme]=useState(initial?.theme||themes.find(t=>t.preset==='night')!), [draft,setDraft]=useState<(Theme&{sample?:boolean})|null>(null)
  const [prompt,setPrompt]=useState(''), [draftError,setDraftError]=useState('')
@@ -73,6 +73,7 @@ export function EventExperienceFields({api,initial,appearanceOnly=false}:{api:Ap
  const [pricingMode,setPricingMode]=useState<PricingMode>(initial?.pricing?.mode||'free')
  const [gateway,setGateway]=useState<Gateway>(initial?.pricing?.gateway||'razorpay'), [amount,setAmount]=useState(initial?.pricing?.amount?.toString()||''), [studentDomains,setStudentDomains]=useState(initial?.pricing?.studentDomains?.join(', ')||'')
  const fileInput=useRef<HTMLInputElement>(null)
+ const logoAttempt=useRef(0)
  const [published,setPublished]=useState(Boolean(initial?.published))
  const [preview,setPreview]=useState<'page'|'pass'>('page')
  const styles={
@@ -99,7 +100,7 @@ export function EventExperienceFields({api,initial,appearanceOnly=false}:{api:Ap
    <div className="event-experience-intro"><span>ATTENDEE VIEW</span><p>Set what guests see when they open the event link and get their pass.</p></div>
    {!appearanceOnly&&<><label>Last event day (optional)<input type="date" name="endDate" defaultValue={initial?.endDate} aria-describedby={id+'-last-day'}/></label>
    <small id={id+'-last-day'}>Leave blank for a single-day event. Otherwise, choose the final day attendees can enter.</small></>}
-   <label>Event description<textarea name="description" defaultValue={initial?.description} rows={3} maxLength={1600} placeholder="Tell attendees what to expect, what to bring and where to enter."/></label>
+   <label>Event description {creating&&<small>(required)</small>}<textarea name="description" required={creating} defaultValue={initial?.description} rows={3} maxLength={1600} placeholder="Tell attendees what to expect, what to bring and where to enter."/></label>
    <div className="event-experience-visibility">
     <strong>Sharing</strong>
     <label className="event-experience-check"><input name="published" type="checkbox" value="true" checked={published} onChange={e=>setPublished(e.target.checked)} aria-describedby={id+'-publish-note'}/> Make the event page public</label>
@@ -108,14 +109,20 @@ export function EventExperienceFields({api,initial,appearanceOnly=false}:{api:Ap
     <small id={id+'-schedule-note'}>Only published schedule entries appear, and only on a public page.</small>
    </div>
    <label>Entry gate or arrival instructions<input name="gateLabel" maxLength={120} defaultValue={initial?.gateLabel} placeholder="Gate 2, next to the main auditorium"/></label>
-   <div className="event-experience-subheading"><strong>Visual identity</strong><small>Choose a starting look. Make it yours with a logo or custom colors.</small></div>
-   <label>Event logo<input type="file" aria-describedby={id+'-logo-note'} accept="image/png,image/jpeg,image/webp" ref={fileInput} disabled={logoBusy} onChange={async e=>{
-    const file=e.currentTarget.files?.[0]
+   <div className="event-experience-subheading"><strong>Visual identity</strong><small>{creating?'Add your event logo. A preset theme is selected for you.':'Choose a starting look. Make it yours with a logo or custom colors.'}</small></div>
+   <label>Event logo {creating&&<small>(required)</small>}<input type="file" required={creating&&!logo} aria-busy={logoBusy} aria-describedby={id+'-logo-note'} accept="image/png,image/jpeg,image/webp" ref={fileInput} onChange={async e=>{
+    const input=e.currentTarget,file=input.files?.[0]
     if(!file)return
+    const attempt=++logoAttempt.current
+    if(creating)setLogo('')
+    input.setCustomValidity('Wait for the logo to finish processing.')
     setLogoBusy(true);setLogoError('')
-    try{setLogo(await logoData(file))}
-    catch(error){setLogoError(error instanceof Error?error.message:'Could not read the logo.');if(fileInput.current)fileInput.current.value=''}
-    finally{setLogoBusy(false)}
+    try{const next=await logoData(file);if(attempt===logoAttempt.current)setLogo(next)}
+    catch(error){
+     if(attempt!==logoAttempt.current)return
+     setLogoError(error instanceof Error?error.message:'Could not read the logo.');input.value=''
+    }
+    finally{if(attempt===logoAttempt.current){input.setCustomValidity('');setLogoBusy(false)}}
    }}/></label>
    <small id={id+'-logo-note'}>PNG, JPG or WebP up to 4 MB. The image is resized on your device.</small>
    {logoBusy&&<small role="status">Preparing your logo.</small>}

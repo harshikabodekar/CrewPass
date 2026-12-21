@@ -34,3 +34,24 @@ self.addEventListener('fetch',event=>{
  if(request.method!=='GET'||request.mode!=='navigate'||new URL(request.url).origin!==self.location.origin)return
  event.respondWith(fromNetwork(request))
 })
+
+// Only fixed payload types are supported. Never render arbitrary lock-screen text or URLs.
+const pushUuid=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+self.addEventListener('push',event=>{
+ let data
+ try{data=event.data?.json()}catch{return}
+ if(!data||!pushUuid.test(data.id||'')||!pushUuid.test(data.event||'')||!['task','announcement','help','help_claimed'].includes(data.kind))return
+ const help=data.kind==='help'||data.kind==='help_claimed'
+ if(help&&!pushUuid.test(data.task||''))return
+ const body=data.kind==='help'?'A teammate needs help. Open CrewPass to respond.':
+  data.kind==='help_claimed'?'Help assigned. A teammate is already handling this.':
+  data.kind==='task'?'You have a new task. Open CrewPass to see it.':'There is a new event update. Open CrewPass to read it.'
+ event.waitUntil(self.registration.showNotification('CrewPass',{body,tag:help?'crewpass-help-'+data.task:'crewpass-'+data.id,renotify:false,icon:'/icon-192.png',data:{event:data.event,...(help?{help:data.task}:{})}}))
+})
+self.addEventListener('notificationclick',event=>{
+ event.notification.close()
+ const id=event.notification.data?.event
+ const help=event.notification.data?.help
+ const url=pushUuid.test(id||'')?'/?event='+encodeURIComponent(id)+(pushUuid.test(help||'')?'&help='+encodeURIComponent(help):''):'/'
+ event.waitUntil(self.clients.openWindow(new URL(url,self.location.origin).href))
+})

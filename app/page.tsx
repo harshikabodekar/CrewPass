@@ -14,12 +14,17 @@ import {RegistrationAccessFields} from './registration-access'
 import {modeForEvent} from '../lib/registration-access.mjs'
 import {createStateRefresh,stateDelayMs,stateMinIntervalMs,stateRealtimeTables} from '../lib/state-refresh.mjs'
 import {EventUpdates,UpdateComposer} from './event-updates'
+import {AcceptOrganizerInvite,OrganizerInvites} from './organizer-invites'
+import {clearOrganizerInvite,readOrganizerInvite} from '../lib/organizer-invite-link.mjs'
 import {SpecialInvites,GuestInviteNotice,readGuestInvite,forgetGuestInvite} from './special-invites'
 import {festivalDays} from '../lib/admission-days.mjs'
-import {oauthReturnTo} from '../lib/auth.mjs'
+import {clearCrewOAuthInvite,crewInviteFromUrl,crewOAuthRedirect,restoreCrewOAuthInvite,revalidateRejectedSession} from '../lib/auth.mjs'
 import {loginRoles,roleName,roleIntent,Timeline,type Slot} from './role-ui'
 import {LandingIntro,DashTop,Metrics,Destinations,FocusQueue,NavigationIcons} from './dashboards'
 const workspaceLoading=()=> <p role='status' className='workspace-loading'>Loading this section...</p>
+const TeamHelp=dynamic(()=>import('./team-help').then(module=>module.TeamHelp),{loading:workspaceLoading})
+const PhoneNotificationSettings=dynamic(()=>import('./phone-notifications').then(module=>module.PhoneNotificationSettings),{loading:workspaceLoading})
+const EventPhone=dynamic(()=>import('./event-phone').then(module=>module.EventPhone),{loading:workspaceLoading})
 const TeamProgress=dynamic(()=>import('./team-progress').then(module=>module.TeamProgress),{loading:workspaceLoading})
 const SecondaryTeams=dynamic(()=>import('./secondary-teams').then(module=>module.SecondaryTeams),{loading:workspaceLoading})
 const Billing=dynamic(()=>import('./billing').then(module=>module.Billing),{loading:workspaceLoading})
@@ -65,7 +70,7 @@ async function readWithinDeadline<T>(read:(signal:AbortSignal)=>Promise<T>,outer
  }finally{clearTimeout(timer);outer?.removeEventListener('abort',cancel)}
 }
 const statuses=['assigned','accepted','stuck','done']
-const writes=new Set(['approve','assign','status','owner','message','join','register','create','profile','clone_event','workshop_change','announce','registration_access_save','event_appearance_save','team_extra_request','team_extra_decide','event_time_save','team_add','team_review_add','schedule_save','scan','override','guest_invite_create','guest_invite_revoke'])
+const writes=new Set(['approve','assign','status','owner','message','join','register','create','profile','clone_event','workshop_change','announce','registration_access_save','event_appearance_save','team_extra_request','team_extra_decide','event_time_save','team_add','team_review_add','schedule_save','scan','override','guest_invite_create','guest_invite_revoke','organizer_invite_create','organizer_invite_accept','organizer_invite_revoke'])
 const demoRoles=[['demo0','Organizer'],['demo1','Lead'],['demo3','Gate staff'],['demo4','Attendee'],['demo7','Coordinator']]
 const local=(date:string)=>{const d=new Date(date);return isNaN(+d)?'':new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)}
 const scheduleTime=(date:string)=>new Date(Date.parse(date)+330*60_000).toISOString().slice(0,16)
@@ -76,6 +81,7 @@ function Form({submit,children}:{submit:(v:any)=>any,children:React.ReactNode}){
 }
 export default function Home(){
  const [client,setClient]=useState<SupabaseClient|null>(null)
+ const revalidation=useRef<{token:string,promise:Promise<void>}|null>(null)
  const [roleReady,setRoleReady]=useState(false)
  const [token,T]=useState(''),[events,E]=useState<R[]>([]),[event,V]=useState(''),[data,D]=useState<R>({}),[me,M]=useState<R>({})
  const [tab,setTab]=useState('Dashboard'),[modal,O]=useState(''),[error,F]=useState(''),[busy,W]=useState(false),[email,H]=useState(''),[ready,Y]=useState(false)
@@ -91,6 +97,10 @@ export default function Home(){
  const [teamsRevision,refreshTeams]=useState(0)
  const [guestInvite,setGuestInvite]=useState(''),[guestValid,setGuestValid]=useState(false)
  const inviteRef=useRef('')
+ const [helpTarget,setHelpTarget]=useState('')
+ const [helpLink,setHelpLink]=useState('')
+ const [organizerInvite,setOrganizerInvite]=useState<{event:string;invite:string}|null>(null)
+ function dismissOrganizerInvite(){clearOrganizerInvite(sessionStorage);setOrganizerInvite(null)}
  const ai=useSingleFlight()
  const modalRef=useRef('')
  const voice=useRef<VoiceSession|null>(null)
@@ -111,7 +121,16 @@ export default function Home(){
   const engine=refreshState.current
   try{
    const r=await fetch('/api',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({action,event,...body}),signal})
-   if(!r.ok){const error=await r.json().catch(()=>null);throw new ApiRequestError(typeof error?.error==='string'?error.error:'Could not complete the request.',r.status)}
+   if(!r.ok){
+    const error=await r.json().catch(()=>null)
+    if(r.status===401&&error?.code==='session_ended'&&client&&!signal?.aborted&&revalidation.current?.token!==token){
+     const promise=(async()=>{
+      if(await revalidateRejectedSession(client.auth,token)==='ended')F('Your session ended. Sign in again to continue.')
+     })().catch(()=>{}).finally(()=>{if(revalidation.current?.promise===promise)revalidation.current=null})
+     revalidation.current={token,promise}
+    }
+    throw new ApiRequestError(typeof error?.error==='string'?error.error:'Could not complete the request.',r.status)
+   }
    const result=await r.json()
    if(engine&&engine===refreshState.current&&(action==='status'||action==='owner')&&typeof body.id==='string'){
     const patch=action==='status'?{status:body.status}:{assignee:body.assignee}
@@ -158,13 +177,28 @@ export default function Home(){
   }finally{ai.finish(request)}
  }
  function open(name=''){modalRef.current=name;clearAiView();if(name==='Profile'){setAvatarDraft(null);setAvatarBusy(false)}O(name);F('')}
- function choose(id:string){J('');inviteRef.current='';setGuestInvite('');setGuestValid(false);V(id);B('Dashboard');D({});L('All');open();history.replaceState(null,'',id?'/?event='+id:'/')}
+ function choose(id:string){setHelpTarget('');setHelpLink('');J('');inviteRef.current='';setGuestInvite('');setGuestValid(false);V(id);B('Dashboard');D({});L('All');open();history.replaceState(null,'',id?'/?event='+id:'/')}
  useEffect(()=>{
-  const p=new URLSearchParams(location.search);V(p.get('event')||'');J(p.get('join')||'');if(p.get('join')==='guest'){inviteRef.current=readGuestInvite(new URL(location.href));setGuestInvite(inviteRef.current)}
-  const onInviteHash=()=>{const u=new URL(location.href);if(u.searchParams.get('join')==='guest'&&u.hash){const next=readGuestInvite(u);if(next!==inviteRef.current){inviteRef.current=next;setGuestValid(false);setGuestInvite(next)}}}
+  const restored=restoreCrewOAuthInvite(location.href,sessionStorage)
+  if(restored.href!==location.href)history.replaceState(null,'',restored.pathname+restored.search+restored.hash)
+  const p=restored.searchParams;const help=p.get('help')||'';if(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(help))setHelpLink(help);V(p.get('event')||'');J(p.get('join')||'');if(p.get('join')==='guest'){inviteRef.current=readGuestInvite(new URL(location.href));setGuestInvite(inviteRef.current)}
+  function checkOrganizerInvite(){
+   const result=readOrganizerInvite(location.href,sessionStorage)
+   setOrganizerInvite(result.pending)
+   if(result.scrub)history.replaceState(null,'',location.pathname+location.search)
+   if(result.invalid)F('That co-organizer link is incomplete. Ask the event owner for a new link.')
+   if(result.pending){setIntent('organiser');V('');J('')}
+   return Boolean(result.pending)
+  }
+  const initialOrganizerInvite=checkOrganizerInvite()
+  const onInviteHash=()=>{if(location.hash.startsWith('#co-organizer=')){checkOrganizerInvite();return}const u=new URL(location.href);if(u.searchParams.get('join')==='guest'&&u.hash){const next=readGuestInvite(u);if(next!==inviteRef.current){inviteRef.current=next;setGuestValid(false);setGuestInvite(next)}}}
   window.addEventListener('hashchange',onInviteHash)
   K(localStorage.theme==='dark')
-  setIntent(current=>current||(['guest','attendee'].includes(p.get('join')||'')?'attendee':roleIntent(sessionStorage.loginRole)))
+  if(!initialOrganizerInvite){
+   const join=p.get('join')||''
+   const crewInvite=crewInviteFromUrl(restored.href)
+   setIntent(current=>crewInvite?(crewInvite.join==='lead'?'lead':'coordinator'):['guest','attendee'].includes(join)?'attendee':current||roleIntent(sessionStorage.loginRole))
+  }
   setRoleReady(true)
   if(demo)T(sessionStorage.role||'')
   if(!url)setAuthReady(true)
@@ -280,7 +314,9 @@ export default function Home(){
  const profile=<><label>Full name and surname<input name="name" defaultValue={me.full_name} required placeholder="Aditi Sen"/></label><label>Phone number<input type="tel" name="phone" defaultValue={me.phone} required placeholder="+91…"/></label></>
  const leads=members.filter(m=>m.role==='lead'),myTasks=tasks.filter(t=>t.assignee===data.user)
  const guestPath=link==='guest'
- const joiningCrew=!guestPath&&(link==='crew'||!link&&['lead','coordinator'].includes(intent))
+ const requestedCrewRole=link==='lead'?'lead':link==='crew'||link==='coordinator'?'coordinator':intent
+ const crewInviteFlow=Boolean(event&&['crew','lead','coordinator'].includes(link))
+ const joiningCrew=!guestPath&&(['crew','lead','coordinator'].includes(link)||!link&&['lead','coordinator'].includes(intent))
  const teamChoices:string[]=ev?.teams?.length?ev.teams:['Core']
  const sameCurrentTeam=(team:string)=>Boolean(team&&data.member?.team&&team.trim().toLowerCase()===String(data.member.team).trim().toLowerCase())
  const managerCanEditActive=org||role==='lead'&&sameCurrentTeam(active?.team)
@@ -372,8 +408,10 @@ export default function Home(){
  const canViewBilling=Boolean(ev)&&['organiser','lead','coordinator'].includes(role)
  const tabs=role==='gate'?['Dashboard','Gate','Crew']:['Dashboard','Board','Crew','Assistant',...(role==='lead'?['Gate']:[]),...(org||role==='lead'?['Progress']:role==='coordinator'?['My teams','Team reviews']:[]),...(canViewBilling?['Billing']:[])]
  const waitingForEventRole=Boolean(event&&!data.user)
- const canCreateEvent=org||(!waitingForEventRole&&!role&&(!intent||intent==='organiser'))
+ const canCreateEvent=!crewInviteFlow&&(org||(!waitingForEventRole&&!role&&(!intent||intent==='organiser')))
  const crew=!!data.directory
+ function openTeamHelp(target=''){setHelpTarget(target);open('Team help')}
+ useEffect(()=>{if(helpLink&&crew&&event&&!demo){openTeamHelp(helpLink);setHelpLink('')}},[helpLink,crew,event])
  const doneCount=data.taskCounts?.done??tasks.filter(t=>t.status==='done').length
  const totalCount=data.taskCounts?.total??tasks.length
  const myCount=data.taskCounts?.mine??myTasks.length
@@ -387,7 +425,7 @@ export default function Home(){
  {token?<AccountMenu role={roleName(role)} name={me.full_name||undefined} photo={me.avatar_url} dark={dark} notificationCount={crew?notes.length:0}
   profile={()=>open('Profile')} settings={()=>open('Settings')} install={()=>install?install.prompt():open('Install CrewPass')}
   theme={()=>{localStorage.theme=dark?'light':'dark';K(!dark)}} notifications={crew?()=>open('Notifications'):undefined}
-  exitLabel={demo?'Exit demo':'Sign out'} signout={()=>{open();setSaved('');if(demo){setDemoLogin(false);sessionStorage.removeItem('role');T('');D({});M({});E([]);Y(false);B('Dashboard')}else if(client)work(async()=>{const {error}=await client!.auth.signOut();if(error)throw error})}}/>:<>
+  exitLabel={demo?'Exit demo':'Sign out'} signout={()=>{open();setSaved('');if(demo){setDemoLogin(false);sessionStorage.removeItem('role');T('');D({});M({});E([]);Y(false);B('Dashboard')}else if(client)work(async()=>{const {disconnectDevicePush}=await import('./phone-notifications');await Promise.race([disconnectDevicePush(api).catch(()=>{}),new Promise(resolve=>setTimeout(resolve,2500))]);const {error}=await client!.auth.signOut();if(error)throw error})}}/>:<>
  <button title="Install" onClick={()=>install?install.prompt():open('Install CrewPass')}><Download/></button><button title="Theme" onClick={()=>{localStorage.theme=dark?'light':'dark';K(!dark)}}>{dark?<Sun/>:<Moon/>}</button></>}
  </div></div></header>
  {busy&&<div className="loading"/>}
@@ -401,7 +439,9 @@ export default function Home(){
  <p>{email?`Enter the one-time code sent to ${email}.`:authMode?'Use an email code to continue. No password needed.':''}</p>
  </div>
  {!authReady&&<section aria-label="CrewPass session">{sessionIssue?<div className="request-recovery"><p role="alert">{sessionIssue}</p><button type="button" className="soft" onClick={()=>retrySession(v=>v+1)}>Retry session</button></div>:<p role="status">Checking your session...</p>}</section>}
- {!email&&<fieldset className="role-choice-set" disabled={!roleReady}><legend>Choose your role</legend><div className="role-choice-grid">{loginRoles.map(([id,label,detail])=><label className={intent===id?'chosen':''} key={id}><input type="radio" name="login-role" checked={intent===id} onChange={()=>{setIntent(id);sessionStorage.loginRole=id;F('')}}/><span><b>{label}</b><small>{detail}</small></span></label>)}</div><small className="access-note"><ShieldCheck aria-hidden="true"/><span>Choosing a role doesn’t grant access to an event.</span></small></fieldset>}
+ {organizerInvite&&!email&&<p>Sign in with the email the event owner invited to accept co-organizer access.</p>}
+ {!email&&crewInviteFlow&&<p>Sign in to request to join this event as {requestedCrewRole==='lead'?'a lead':'a coordinator'}.</p>}
+ {!email&&!organizerInvite&&!crewInviteFlow&&<fieldset className="role-choice-set" disabled={!roleReady}><legend>Choose your role</legend><div className="role-choice-grid">{loginRoles.map(([id,label,detail])=><label className={intent===id?'chosen':''} key={id}><input type="radio" name="login-role" checked={intent===id} onChange={()=>{setIntent(id);sessionStorage.loginRole=id;F('')}}/><span><b>{label}</b><small>{detail}</small></span></label>)}</div><small className="access-note"><ShieldCheck aria-hidden="true"/><span>Choosing a role doesn’t grant access to an event.</span></small></fieldset>}
  {!authMode?<div className="auth-choices">
  <button className="primary" type="button" disabled={!intent} onClick={()=>{F('');setAuthMode('login')}}>Log in<ArrowRight/></button>
  <button className="soft" type="button" disabled={!intent} onClick={()=>{F('');setAuthMode('signup')}}>Sign up</button>
@@ -424,8 +464,10 @@ export default function Home(){
  {!email&&intent==='attendee'&&<small>Email-code sign-in is required to get a participant pass.</small>}
  {!email&&intent!=='attendee'&&<button className="soft" type="button" disabled={busy||!authReady||!client||!intent} onClick={()=>work(async()=>{
   if(!authReady||!client)return
-  const {error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo:oauthReturnTo(location.href)}})
-  if(error)throw error
+  try{
+   const {error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo:crewOAuthRedirect(location.href,sessionStorage)}})
+   if(error)throw error
+  }catch(error){clearCrewOAuthInvite(sessionStorage);throw error}
  })}>Continue with Google</button>}
  {demo&&<div className="auth-demo"><small>The demo uses sample data.</small>
  {!demoLogin?<button type="button" onClick={()=>{F('');setDemoLogin(true)}}>Explore demo<ArrowRight/></button>:<Form submit={v=>{
@@ -435,13 +477,15 @@ export default function Home(){
   F('');setAuthMode(null);sessionStorage.role=assigned;T(assigned)
  }}><small>Demo ID: <b>demo@crewpass.test</b> · Password: <b>CrewPassDemo!</b></small><label>Demo ID<input name="id" required autoComplete="off"/></label><label>Demo password<input name="password" type="password" required autoComplete="off"/></label><button className="primary">Enter demo</button></Form>}</div>}
  </section></div>:
+ organizerInvite?<AcceptOrganizerInvite key={token+':'+organizerInvite.event+':'+organizerInvite.invite} pending={organizerInvite} api={api} name={me.full_name}
+  cancel={dismissOrganizerInvite} onOpen={()=>{const id=organizerInvite.event;dismissOrganizerInvite();setIntent('organiser');sessionStorage.loginRole='organiser';choose(id);retryList(n=>n+1);setSaved('Co-organizer access confirmed.')}}/>:
  <div className="workspace-layout" data-nav={crew||role==='attendee'?'yes':undefined}>
  {(crew||role==='attendee')&&<WorkspaceNavigation key={role} active={tab} participant={!crew} change={B} items={crew?tabs.map(label=>({label,count:label==='Crew'?pending.length:undefined})):[...(ev&&data.user&&!joiningCrew?[{href:'#entry-pass',label:data.registered?'Entry pass':'Get pass'}]:[]),{href:'#participant-live-schedule',label:'Schedule'}]}/>}
  <div className="workspace-content">
  {demo&&<div className="demo-workspace-switch"><span>Demo workspace</span>{demo&&token&&<select aria-label="Demo role" className="compact demo-role-picker" value={token} onChange={e=>{const next=e.target.value;const requested=({demo0:'organiser',demo1:'lead',demo4:'attendee',demo7:'coordinator'} as Record<string,string>)[next]||'';sessionStorage.role=next;sessionStorage.loginRole=requested;setIntent(requested);T(next);D({});M({});L('All');B('Dashboard');open()}}>{demoRoles.map(([id,x])=><option key={id} value={id}>{x}</option>)}</select>}</div>}
  {listIssue&&<section className="signin-strip request-recovery"><p role="alert">{listIssue}</p><button type="button" className="soft" onClick={()=>retryList(v=>v+1)}>Retry event list</button></section>}
  {stateIssue&&(!listIssue||ready)&&<section className="signin-strip request-recovery"><p role="alert">{stateIssue}</p><button type="button" className="soft" onClick={()=>void reloadState().catch(()=>{})}>Retry event data</button></section>}
- {((!ready&&!listIssue)||(waitingForEventRole&&!stateIssue)||(!role&&!listIssue&&!stateIssue)||(role&&intent&&role!==intent))&&<section className="signin-strip session-state" role="status"><div>{(!ready||(waitingForEventRole&&!error))?<p>Loading your workspace.</p>:!role?<p>{data.member?.status==='pending'?'Waiting for organizer approval.':'Open an event invitation or create an event to begin.'}</p>:null}{role&&intent&&role!==intent&&<small>You selected {roleName(intent)}. Your access for this event stays {roleName(role)}.</small>}</div></section>}
+ {((!ready&&!listIssue)||(waitingForEventRole&&!stateIssue)||(!role&&!listIssue&&!stateIssue)||(role&&intent&&role!==intent))&&<section className="signin-strip session-state" role="status"><div>{(!ready||(waitingForEventRole&&!error))?<p>Loading your workspace.</p>:!role?<p>{data.member?.status==='pending'?'Waiting for organizer approval.':crewInviteFlow?(ev?'Request to join this event below.':'This event invitation is unavailable. Ask the organizer for a new link.'):'Open an event invitation or create an event to begin.'}</p>:null}{role&&intent&&role!==intent&&<small>You selected {roleName(intent)}. Your access for this event stays {roleName(role)}.</small>}</div></section>}
  {ready&&<div className="row picker"><select aria-label="Choose event" value={event} onChange={e=>choose(e.target.value)}>{!events.length&&<option>Your events</option>}{events.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select>{canCreateEvent&&<button onClick={()=>open('Create event')}><Plus/>New event</button>}</div>}
  {ev&&<section data-pass-ready={role==="attendee"&&data.registered?"yes":undefined} className={ev.experience?.theme?'hero branded-event':'hero'} style={ev.experience?.theme?({'--brand-primary':ev.experience.theme.primary,'--brand-bg':ev.experience.theme.background,'--brand-accent':ev.experience.theme.accent} as CSSProperties):undefined}><div className="art" aria-hidden="true"/><div className="relative">{ev.experience?.logo&&<img className="event-brand-logo" src={ev.experience.logo} width="64" height="64" alt=""/>}<small>{roleName(role)||'Event'} · {new Date(ev.date).toLocaleDateString('en-IN',{weekday:'long'})}</small><h1>{ev.name}</h1><div className="actions"><span><CalendarDays/>{new Date(ev.date).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}</span><span><MapPin/>{ev.venue}</span></div></div>
  {role==='attendee'&&!joiningCrew&&data.user&&<a className="hero-pass-link" href="#entry-pass"><Ticket aria-hidden="true"/>{data.registered?'My entry pass':'Get your pass'}<ArrowRight aria-hidden="true"/></a>}
@@ -449,7 +493,7 @@ export default function Home(){
  {!ev&&ready&&!event&&<section className="panel narrow"><h2>{intent?(roleName(intent)+' dashboard'):'Your events'}</h2><p>{!intent||intent==='organiser'?'Create an event or open an invitation link.':'Open the event invitation to access your workspace.'}</p>{(!intent||intent==='organiser')&&<button className="primary" onClick={()=>open('Create event')}>Create event</button>}</section>}
  {ev&&role==='attendee'&&<section className="dashboard participant-dashboard" aria-label="Participant workspace"><DashTop label="Event guide" title="Participant dashboard" description="Check session times and find your venue."/><div className="participant-layout" data-has-pass={data.registered?"yes":undefined}>{data.registered&&<div id="entry-pass" className="participant-pass" tabIndex={-1}><Pass api={api} key={event+token}/></div>}<div className="participant-program"><EventUpdates items={data.updates||[]}/><Timeline slots={data.schedule||[]}/>{data.registered&&<WorkshopBookings slots={data.schedule||[]} bookings={data.bookings||[]} change={(slot,op)=>save('workshop_change',{slot,op})} busy={busy}/>}</div></div></section>}
  {ev&&data.user&&!crew&&(data.registered?null:data.member?.status==='pending'?<section className="panel narrow"><b>Waiting for organizer approval</b><p>{roleName(data.member.role)} · {data.member.team}</p></section>:<section id={joiningCrew?undefined:'entry-pass'} className={joiningCrew?"panel narrow":"panel narrow capture-shell"}><h2>{joiningCrew?'Join the crew':'Get your pass'}</h2>
- {joiningCrew?<Form submit={v=>save('join',{...v,requestedRole:intent})}>{profile}<label>Team to join<select name="team" required defaultValue=""><option value="">Choose a team</option>{teamOpts}</select></label><small>The organizer approves the requested role and team.</small><button className="primary">Request to join</button></Form>:<>{!demo&&<small>Attendee passes require email-code login, even if you use Google for crew access.</small>}{data.registrationBlock?<p role="status">{data.registrationBlock}</p>:data.inviteRequired&&!guestPath?<p role="status">Registration is invite-only. Ask the organizer for a guest invitation link.</p>:<>{guestPath&&<GuestInviteNotice key={event+guestInvite+token} api={api} invite={guestInvite} onValidity={setGuestValid}/>}<Selfie key={event+token} name={me.full_name} save={guestPath?async(action,body)=>{if(!guestValid)return;await work(async()=>{await api(action,{...body,invite:guestInvite});forgetGuestInvite(event);await reloadState();open()})}:save} busy={busy||(guestPath&&!guestValid)} domains={ev.allowed_email_domains} days={guestPath?[]:festivalDays(ev.date,ev.experience?.endDate)}/>{guestPath&&ev.experience?.endDate&&<small>This invite covers all event days.</small>}</>}</>}
+ {joiningCrew?<Form submit={v=>save('join',{...v,requestedRole:requestedCrewRole})}>{profile}<label>Team to join<select name="team" required defaultValue=""><option value="">Choose a team</option>{teamOpts}</select></label><small>Requesting to join as {requestedCrewRole==='lead'?'a lead':'a coordinator'}. The organizer approves your request.</small><button className="primary">Request to join</button></Form>:<>{!demo&&<small>Attendee passes require email-code login, even if you use Google for crew access.</small>}{data.registrationBlock?<p role="status">{data.registrationBlock}</p>:data.inviteRequired&&!guestPath?<p role="status">Registration is invite-only. Ask the organizer for a guest invitation link.</p>:<>{guestPath&&<GuestInviteNotice key={event+guestInvite+token} api={api} invite={guestInvite} onValidity={setGuestValid}/>}<Selfie key={event+token} name={me.full_name} save={guestPath?async(action,body)=>{if(!guestValid)return;await work(async()=>{await api(action,{...body,invite:guestInvite});forgetGuestInvite(event);await reloadState();open()})}:save} busy={busy||(guestPath&&!guestValid)} domains={ev.allowed_email_domains} days={guestPath?[]:festivalDays(ev.date,ev.experience?.endDate)}/>{guestPath&&ev.experience?.endDate&&<small>This invite covers all event days.</small>}</>}</>}
  {!guestPath&&<button onClick={()=>J(joiningCrew?'attendee':'crew')}>{joiningCrew?'Register as participant':'Join the crew'}</button>}</section>)}
  {crew&&tab==='Dashboard'&&<EventUpdates items={data.updates||[]}/>}
  {crew&&<>
@@ -471,6 +515,7 @@ export default function Home(){
  {title:'Registration access',detail:'Choose which emails or invites can register',icon:Ticket,go:()=>open('Registration access')},
  {title:'Event appearance',detail:'Logo, colors and public page',icon:Sparkles,go:()=>open('Event appearance')},
  {title:'Invitations',detail:'Share crew and attendee links',icon:Users,go:()=>open('Invite people')},
+ ...(ev?.owner?[{title:'Co-organizers',detail:'Invite a co-organizer or manage access',icon:Users,go:()=>open('Co-organizers')}]:[]),
  {title:'Special guest invites',detail:'Create a guest link with a limit on uses',icon:Ticket,go:()=>open('Special guest invites')},
  {title:'Clone event template',detail:'Reuse the theme, teams and schedule',icon:Copy,go:()=>open('Clone event template')},
  ]}/></div></aside></div>
@@ -496,10 +541,10 @@ export default function Home(){
  {title:'Updates',detail:'Read new assignments and messages',icon:Bell,go:()=>open('Notifications')},
  ]}/></div>
  </section>)}
- {tab==='Board'&&<><div className="row heading"><h2>Task board</h2><div className="actions">{org&&<button className="soft" onClick={()=>open('AI planner')}><Sparkles/>AI planner</button>}{manager&&<button className="primary" onClick={()=>open('New task')}><Plus/>New task</button>}</div></div>
+ {tab==='Board'&&<><div className="row heading"><h2>Task board</h2><div className="actions">{!demo&&<button type="button" onClick={()=>openTeamHelp()}>Team help</button>}{org&&<button className="soft" onClick={()=>open('AI planner')}><Sparkles/>AI planner</button>}{manager&&<button className="primary" onClick={()=>open('New task')}><Plus/>New task</button>}</div></div>
  <div className="actions filters">{['All','Mine',...new Set([...(data.member?.team?[data.member.team]:[]),...tasks.map(t=>t.team)])].map(x=><button className={filter===x?'on':''} key={x} onClick={()=>L(x)}>{x}</button>)}</div>
  <div className="board">{statuses.map(s=>{const list=tasks.filter(t=>t.status===s&&(filter==='All'||(filter==='Mine'?t.assignee===data.user:t.team===filter)));return <section key={s} className={'lane '+s}><h3><u/>{s}<em>{list.length}</em></h3>{list.map(card)}{!list.length&&<p className="empty">No tasks here</p>}</section>})}</div>{tasksRemaining&&<p>Showing {tasks.length} of {totalCount} tasks. Board filters apply to the loaded tasks.</p>}{pageControl('tasks')}</>}
- {tab==='Crew'&&<><div className="row heading"><h2>Team directory</h2>{org&&<button className="primary" onClick={()=>open('Invite people')}><Plus/>Invite</button>}</div>
+ {tab==='Crew'&&<><div className="row heading crew-directory-heading"><h2>Team directory</h2>{org&&<button type="button" className="primary crew-invite-button" onClick={()=>open('Invite people')}><Plus aria-hidden="true"/>Invite</button>}</div>
  {pending.map(m=><section className="panel" key={m.id}><b>{m.name} · awaiting approval</b>{m.designation&&<p>{m.designation}</p>}<Form submit={v=>save('approve',{...v,id:m.id})}><label>Approved role<select name="role" defaultValue={m.role}><option value="coordinator">Coordinator</option><option value="lead">Lead</option><option value="gate">Gate staff</option></select></label><label>Approved team<select name="team" defaultValue={teamChoices.includes(m.team)?m.team:'Core'} required>{teamOpts}</select></label><label>Designation<input name="designation" defaultValue={m.designation} required/></label><button className="primary">Approve member</button></Form></section>)}
  <input type="search" placeholder="Search by name, team or role" value={search} onChange={e=>U(e.target.value)}/><div className="grid gap-4 md:grid-cols-3 mt-4">{members.filter(m=>[m.name,m.designation,m.team,m.role].join(' ').toLowerCase().includes(search.toLowerCase())).map(m=><section className="panel" key={m.id}><b><i>{initials(m.name)}</i>{m.name}</b><p>{m.designation} · {m.team}</p><a href={'tel:'+m.phone}><Phone/>{m.phone}</a></section>)}</div></>}
  {tab==='Assistant'&&<div className="grid gap-5 md:grid-cols-2 mt-6"><section className="panel"><h2>Ask about the event</h2><Form submit={v=>runAi('ask',v,Q)}><label htmlFor="crewpass-question">Your question</label><input id="crewpass-question" name="text" required maxLength={2000} placeholder="Who is handling the stage?"/><button className="primary" disabled={ai.busy} aria-busy={ai.busy}><Send/>Ask</button></Form>{askFailure&&<div className="request-recovery"><p role="alert">{askFailure.message}</p><button type="button" className="soft" disabled={ai.busy} onClick={()=>void runAi('ask',{text:askFailure.text},Q)}>Retry question</button></div>}{answer.answer&&<p>{answer.sample?'Demo example · ':''}{answer.answer}</p>}{person(answer.contact)&&<a href={'tel:'+person(answer.contact)?.phone}><Phone/>Call {person(answer.contact)?.name}</a>}</section>
@@ -513,7 +558,7 @@ export default function Home(){
  </main>
  {modal&&<div className="overlay"><section id="workspace-dialog" className="panel dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><div className="row"><h2 id="dialog-title" tabIndex={-1}>{modal}</h2><button onClick={()=>open()} title="Close" aria-label="Close"><X/></button></div>
  {modal==='Profile'&&<Form submit={v=>work(async()=>{const x=await api('profile',{...v,...(avatarDraft!==null?{avatar:avatarDraft}:{})});M(x.me);open();setSaved('Profile saved.')})}><AvatarField photo={me.avatar_url} name={me.full_name} pending={avatarDraft} onPhoto={setAvatarDraft} onBusy={setAvatarBusy}/><p>{me.email||'Verified account'} · {roleName(role)||'No approved event role'}</p><label>Full name and surname<input name="name" defaultValue={me.full_name} autoComplete="name" required/></label><label>Phone (optional)<input name="phone" type="tel" defaultValue={me.phone} autoComplete="tel"/></label><button className="primary" disabled={busy||avatarBusy}>Save profile</button></Form>}
- {modal==='Settings'&&<div className="settings-actions"><b>Appearance</b><button onClick={()=>{localStorage.theme=dark?'light':'dark';K(!dark)}}>{dark?'Use light theme':'Use dark theme'}</button><b>Install on your device</b><button onClick={()=>install?install.prompt():open('Install CrewPass')}>Install options</button></div>}
+ {modal==='Settings'&&<div className="settings-actions"><b>Appearance</b><button onClick={()=>{localStorage.theme=dark?'light':'dark';K(!dark)}}>{dark?'Use light theme':'Use dark theme'}</button><b>Install on your device</b><button onClick={()=>install?install.prompt():open('Install CrewPass')}>Install options</button>{!demo&&<PhoneNotificationSettings key={token} api={api}/>}</div>}
  {modal==='Organizer task desk'&&org&&<div className="settings-actions"><p>Choose a team lead or another crew member to own the task.</p><button className="primary" disabled={!leads.length} onClick={()=>open('Assign to a lead')}>Assign to a lead</button>{!leads.length&&<small>No team leads yet. Approve a lead in Crew.</small>}<button onClick={()=>open('New task')}>Assign to any crew member</button><button onClick={()=>{open();B('Board')}}>View all tasks</button></div>}
  {modal==='Entry overview'&&org&&<><p><b>{data.entry?.admitted??0}</b> checked in of <b>{data.entry?.registered??0}</b> registered.</p><p>Gate staff scan passes. Leads can check guests in manually.</p></>}
  {modal==='Workshop capacity'&&org&&<Form submit={v=>save('workshop_change',{...v,op:'capacity'})}><label>Session<select required name="slot" defaultValue=""><option value="">Choose a published session</option>{(data.schedule||[]).map((s:R)=><option key={s.id} value={s.id}>{s.title}{s.capacity?' ('+s.capacity+' places)':''}</option>)}</select></label><label>Number of places<input name="seats" type="number" min="1" max="7000" required/></label><button className="primary" disabled={busy}>Save workshop capacity</button></Form>}
@@ -523,15 +568,17 @@ export default function Home(){
  {modal==='Set event time'&&org&&<Form submit={v=>work(async()=>{await api('event_time_save',v);E((await api('list')).events);open();setSaved('Event time updated.')})}><label>Event start time (IST)<input type="time" name="startTime" required defaultValue={ev?.start_time?.slice(0,5)||''}/></label><button className="primary" disabled={busy}>Save event time</button></Form>}
  {modal==='Publish an update'&&org&&<UpdateComposer api={api} teams={teamChoices} slots={(data.schedule||[]).filter((s:R)=>s.capacity)} done={()=>{open();setSaved('Event update published.');void reloadState().catch(()=>{})}}/>}
  {modal==='Clone event template'&&org&&<Form submit={v=>save('clone_event',v)}><p>Copies the theme, teams, and schedule. The new event starts private and free; no attendees, accounts, passes, tasks or payment records are copied.</p><label>New event name<input name="title" required maxLength={120} defaultValue={ev?.name+' (copy)'}/></label><label>New start date<input type="date" name="date" required/></label><button className="primary" disabled={busy}>Clone event template</button></Form>}
+ {modal==='Co-organizers'&&org&&ev?.owner&&<OrganizerInvites key={event+token} api={api} event={event}/>}
  {modal==='Special guest invites'&&org&&<SpecialInvites key={event} api={api} event={event}/>}
  {modal==='Event appearance'&&org&&ev&&<Form submit={v=>work(async()=>{await api('event_appearance_save',v);E((await api('list')).events);open();setSaved('Event appearance saved.')})}><EventExperienceFields key={token+':'+event+':'+role} api={api} initial={ev.experience} appearanceOnly/><button className="primary" disabled={busy}>Save event appearance</button></Form>}
  {modal==='Registration access'&&org&&ev&&<Form submit={v=>work(async()=>{await api('registration_access_save',v);E((await api('list')).events);await reloadState();open();setSaved('Registration access updated.')})}><RegistrationAccessFields key={event} initial={{accessMode:currentAccess,domains:ev.allowed_email_domains}}/><p>Changing this applies to new registrations. Existing passes still work.</p><button className="primary" disabled={busy}>Save registration access</button></Form>}
- {modal==='Create event'&&<Form submit={v=>save('create',v)}>{profile}<label>Event name<input required name="title"/></label><label>Date<input required type="date" name="date"/></label><label>Event start time (IST)<input required type="time" name="startTime"/></label><label>Venue<input required name="venue"/></label><label>Event teams (comma-separated)<input name="teamNames" maxLength={1800} placeholder="Design, Stage, Hospitality"/></label><RegistrationAccessFields/><EventExperienceFields key={token+':'+event+':'+role} api={api}/><button className="primary" disabled={busy}>Create event</button></Form>}
- {modal==='Invite people'&&org&&ev?.experience?.published&&<><a href={'/events/'+encodeURIComponent(event)}>View public event page</a><button onClick={()=>work(async()=>{await navigator.clipboard.writeText(location.origin+'/events/'+encodeURIComponent(event));Q({copied:'public'})})}><Copy/>{answer.copied==='public'?'Copied':'Copy public event link'}</button></>}
- {modal==='Invite people'&&org&&currentAccess==='invite'&&<button onClick={()=>open('Special guest invites')}>Create an attendee invite</button>}
- {modal==='Invite people'&&org&&(currentAccess==='invite'?['crew']:['crew','attendee']).map(x=><button key={x} onClick={()=>work(async()=>{await navigator.clipboard.writeText(location.origin+'/?event='+event+'&join='+x);Q({copied:x})})}><Copy/>{answer.copied===x?'Copied':'Copy'} {x} link</button>)}
- {modal==='Notifications'&&<>{!notes.length?<p>{pages.next('messages')?'No updates in the loaded list.':'No notifications yet.'}</p>:notes.map((n,i)=><button key={i} onClick={()=>{S(n.task);open('Task details')}}>{n.body}</button>)}{pageControl('messages')}</>}
- {modal==='Task details'&&active&&<><h3>{active.title}</h3><p>{active.description}</p><p>{active.team} · {when(active.due_at)} · {active.status}</p>
+ {modal==='Create event'&&<Form submit={v=>save('create',v)}><label>Full name<input name="name" defaultValue={me.full_name} required maxLength={120} autoComplete="name"/></label><EventPhone initial={me.phone}/><label>Event name<input required maxLength={120} name="title"/></label><label>Event date<input required type="date" name="date"/></label><label>Event start time (IST)<input required type="time" name="startTime"/></label><label>Venue<input required maxLength={120} name="venue"/></label><label>Event teams (optional, comma-separated)<input name="teamNames" maxLength={1800} placeholder="Design, Stage, Hospitality"/></label><RegistrationAccessFields/><EventExperienceFields key={token+':'+event+':'+role} api={api} creating/><button className="primary" disabled={busy}>Create event</button></Form>}
+ {modal==='Invite people'&&org&&<div className="invite-link-actions">{ev?.owner&&<button type="button" className="soft" onClick={()=>open('Co-organizers')}><Users aria-hidden="true"/>Invite co-organizer</button>}{ev?.experience?.published&&<><a href={'/events/'+encodeURIComponent(event)}>View public event page</a><button onClick={()=>work(async()=>{await navigator.clipboard.writeText(location.origin+'/events/'+encodeURIComponent(event));Q({copied:'public'})})}><Copy/>{answer.copied==='public'?'Copied':'Copy public event link'}</button></>}
+ {currentAccess==='invite'&&<button onClick={()=>open('Special guest invites')}>Create an attendee invite</button>}
+ {(currentAccess==='invite'?['lead','coordinator']:['lead','coordinator','attendee']).map(x=><button key={x} onClick={()=>work(async()=>{await navigator.clipboard.writeText(location.origin+'/?event='+event+'&join='+x);Q({copied:x})})}><Copy/>{answer.copied===x?'Copied':'Copy'} {x==='attendee'?'participant':x} link</button>)}</div>}
+ {modal==='Team help'&&crew&&!demo&&<TeamHelp key={token+':'+event+':'+helpTarget} api={api} target={helpTarget||undefined}/>}
+ {modal==='Notifications'&&<>{!demo&&<button type="button" onClick={()=>openTeamHelp()}>Team help requests</button>}{!notes.length?<p>{pages.next('messages')?'No updates in the loaded list.':'No notifications yet.'}</p>:notes.map((n,i)=><button key={i} onClick={()=>{S(n.task);open('Task details')}}>{n.body}</button>)}{pageControl('messages')}</>}
+ {modal==='Task details'&&active&&<><h3>{active.title}</h3>{!demo&&active.status==='stuck'&&<button type="button" onClick={()=>openTeamHelp(active.id)}>View help request</button>}<p>{active.description}</p><p>{active.team} · {when(active.due_at)} · {active.status}</p>
  {managerCanEditActive?<Form submit={v=>save('owner',{...v,id:selected})}><select required name="assignee" defaultValue={active.assignee||''}>{peopleOptions}</select><button className="soft">Assign owner</button></Form>:<p>{person(active.assignee)?.name}</p>}
  {(managerCanEditActive||active.assignee===data.user)&&<div className="actions">{statuses.slice(1).map(x=><button key={x} className="soft" onClick={()=>save('status',{id:selected,status:x})}>{x==='accepted'?'Accept':x==='done'?'Mark done':'Stuck'}</button>)}</div>}
  <h3>Discussion</h3>{messages.filter(m=>m.task===selected).map(m=><p key={m.id}>{person(m.author)?.name} · {m.body}</p>)}{pageControl('messages')}{commentForm('Task details')}</>}
