@@ -45,12 +45,25 @@ export function Billing({eventName,team,organizer,api}:{eventName:string,team:st
  const [mode,show]=useState<Mode>('list'),[rows,setRows]=useState<Entry[]>([]),[receipt,setReceipt]=useState(''),[payment,setPayment]=useState('')
  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[preparing,setPreparing]=useState(0),[error,setError]=useState(''),[notice,setNotice]=useState('')
  const [filter,setFilter]=useState(''),[preview,setPreview]=useState<{url:string,label:string}|null>(null),[previewLoading,setPreviewLoading]=useState(false)
- const client=useRef(api)
+ const [summary,setSummary]=useState({count:0,paise:0}),[teams,setTeams]=useState<string[]>([]),[next,setNext]=useState<string|null>(null),[more,setMore]=useState(false),[reload,setReload]=useState(0)
+ const client=useRef(api),generation=useRef(0),pageFlight=useRef(false)
  client.current=api
- useEffect(()=>{let live=true;client.current('expense_list').then(x=>{if(live)setRows(x.entries)}).catch(e=>{if(live)setError(e.message)}).finally(()=>{if(live)setLoading(false)});return()=>{live=false}},[])
+ useEffect(()=>{
+  const id=++generation.current;pageFlight.current=false;setLoading(true);setMore(false);setRows([]);setNext(null);setError('')
+  client.current('expense_list',filter?{team:filter}:{}).then(x=>{if(id!==generation.current)return;setRows(x.entries);setNext(x.next);setTeams(x.teams);setSummary({count:x.totalCount,paise:x.totalPaise})})
+   .catch(e=>{if(id===generation.current)setError(e.message)}).finally(()=>{if(id===generation.current)setLoading(false)})
+  return()=>{generation.current++}
+ },[filter,reload])
  const switchTo=(next:Mode)=>{show(next);setError('');setNotice('');setPreview(null);setReceipt('');setPayment('')}
- const visible=filter?rows.filter(x=>x.team===filter):rows
- const teams=[...new Set(rows.map(r=>r.team))].sort()
+ const visible=rows
+ async function loadMore(){
+  if(!next||pageFlight.current)return
+  pageFlight.current=true;setMore(true);setError('');const id=generation.current
+  try{const x=await client.current('expense_list',{cursor:next,...(filter?{team:filter}:{})});if(id!==generation.current)return
+   setRows(old=>[...old,...x.entries.filter((r:Entry)=>!old.some(o=>o.id===r.id))]);setNext(x.next);setSummary({count:x.totalCount,paise:x.totalPaise});setTeams(x.teams)
+  }catch(e){if(id===generation.current)setError((e as Error).message)}
+  finally{if(id===generation.current){pageFlight.current=false;setMore(false)}}
+ }
  async function submit(e:React.FormEvent<HTMLFormElement>){
   e.preventDefault();if(saving||preparing)return
   const fields=Object.fromEntries(new FormData(e.currentTarget))
@@ -58,7 +71,7 @@ export function Billing({eventName,team,organizer,api}:{eventName:string,team:st
   try{
    await client.current('expense_create',{...fields,mode,...(mode==='photo'?{receipt,payment}:{})})
    switchTo('list');setFilter('');setNotice('Expense saved.')
-   try{setRows((await client.current('expense_list')).entries)}catch{setError('Expense saved, but the history could not refresh. Reopen Billing to reload it.')}
+   setReload(n=>n+1)
   }catch(e){setError((e as Error).message)}
   finally{setSaving(false)}
  }
@@ -80,10 +93,12 @@ export function Billing({eventName,team,organizer,api}:{eventName:string,team:st
    <small><LockKeyhole aria-hidden="true"/>Only you and event organizers can view your submission.</small>
    <button className="primary" disabled={saving||preparing>0||(mode==='photo'&&!receipt)}>{saving?'Saving…':'Save expense'}</button>
   </form>:<>
-   <Metrics items={[[organizer?'Event expenses':'My submissions',visible.length],['Recorded total',money(visible.reduce((n,r)=>n+r.amount_paise,0))]]}/>
-   <div className="dash-panel"><div className="heading row"><h3>{organizer?'Event expense history':'My expense history'}</h3>{teams.length>0&&<select className="compact" aria-label="Filter by team" value={filter} onChange={e=>{setFilter(e.target.value);setPreview(null)}}><option value="">All teams</option>{teams.map(t=><option key={t}>{t}</option>)}</select>}</div>
+   <Metrics items={[[organizer?'Event expenses':'My submissions',loading?'—':summary.count],['Recorded total',loading?'—':money(summary.paise)]]}/>
+   <div className="dash-panel"><div className="heading row"><h3>{organizer?'Event expense history':'My expense history'}</h3>{teams.length>0&&<select className="compact" aria-label="Filter by team" value={filter} disabled={loading||more} onChange={e=>{setFilter(e.target.value);setPreview(null)}}><option value="">All teams</option>{teams.map(t=><option key={t}>{t}</option>)}</select>}</div>
    {loading?<p role="status">Loading expenses…</p>:visible.length?visible.map(r=><article className="expense-row" key={r.id}><div><b>{r.title}</b><small>{r.store_name} · {r.team} · {new Date(r.created_at).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'})}</small>{!r.hasReceipt&&<small>Manual entry · no bill attached</small>}</div><strong>{money(r.amount_paise)}</strong>
    {(r.hasReceipt||r.hasPayment)&&<div className="actions">{r.hasReceipt&&<button className="soft" disabled={previewLoading} onClick={()=>openPhoto(r.id,'receipt')}>View bill</button>}{r.hasPayment&&<button className="soft" disabled={previewLoading} onClick={()=>openPhoto(r.id,'payment')}>View payment screenshot</button>}</div>}</article>):!error?<p>No expenses yet. Add a bill or enter an amount and store name.</p>:null}
+   {next&&<div className="row"><small role="status">Showing {rows.length} of {summary.count} expenses</small><button type="button" className="soft" disabled={more||loading} onClick={()=>void loadMore()}>{more?'Loading…':'Load more expenses'}</button></div>}
+   {error&&!rows.length&&!loading&&<button type="button" className="soft" onClick={()=>setReload(n=>n+1)}>Retry history</button>}
    </div>
    {preview&&<div className="dash-panel expense-preview"><div className="row"><h3>{preview.label}</h3><button title="Close photo" onClick={()=>setPreview(null)}><X/></button></div><img src={preview.url} alt={preview.label} referrerPolicy="no-referrer" onError={()=>{setPreview(null);setError('Could not load the photo. Open it again to refresh the link.')}}/></div>}
   </>}

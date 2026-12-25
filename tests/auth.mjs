@@ -74,3 +74,12 @@ test('crew invitation survives an exact-root PKCE callback in the same tab',()=>
  const blocked={setItem(){throw Error('blocked')},removeItem(){throw Error('blocked')}}
  assert.equal(crewOAuthRedirect(root+'?event='+id+'&join=lead',blocked),root+'?event='+id+'&join=lead')
 })
+
+import {authFailureMessage} from '../lib/auth.mjs'
+test('auth provider failures use safe actionable language and do not leak provider details',()=>{
+ assert.match(authFailureMessage({code:'over_email_send_rate_limit',message:'secret'},'send'),/Too many/)
+ assert.match(authFailureMessage({code:'email_address_not_authorized'},'send'),/contact the organizer/i)
+ assert.match(authFailureMessage({code:'otp_expired'},'verify'),/expired/)
+ assert.match(authFailureMessage({status:503},'google'),/temporarily unavailable/)
+ assert.doesNotMatch(authFailureMessage({message:'private raw provider data'},'send'),/private raw/)
+})

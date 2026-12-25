@@ -9,11 +9,11 @@ const source=readFileSync(new URL('../lib/store.ts',import.meta.url),'utf8')
 const pages={};new Function('exports',ts.transpileModule(readFileSync(new URL('../lib/state-pages.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(pages)
 const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
 
-function harness({demo=true,rpc=async()=>({error:new Error('fixture internal error')})}={}){
+function harness({demo=true,rpc=async()=>({error:new Error('fixture internal error')}),eventDay=admissions.istDay()}={}){
  const auth='demo3', lead='demo1', member='demo7'
  const today=admissions.istDay()
  const existing={
-  events:[{id:'event-a',date:today,start_time:'08:00'},{id:'event-b',date:today,start_time:'08:00',experience:{endDate:nextDay(today)}}],
+  events:[{id:'event-a',date:eventDay,start_time:'08:00'},{id:'event-b',date:today,start_time:'08:00',experience:{endDate:nextDay(today)}}],
   profiles:[{id:auth},{id:lead},{id:member}],memberships:[
    {event:'event-a',user:auth,role:'gate',status:'approved'},{event:'event-a',user:lead,role:'lead',status:'approved'},
    {event:'event-a',user:member,role:'coordinator',status:'approved'},{event:'event-b',user:auth,role:'gate',status:'approved'}
@@ -31,6 +31,7 @@ function harness({demo=true,rpc=async()=>({error:new Error('fixture internal err
  const resolve=name=>{
   if(name==='@supabase/supabase-js')return providerStore
   if(name==='./state-pages')return pages
+  if(name==='./team-progress'){const teams={};new Function('exports',ts.transpileModule(readFileSync(new URL('../lib/team-progress.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(teams);return teams}
   if(name==='./seed')return {seed:()=>structuredClone(existing)}
   if(name==='./admission-days.mjs')return admissions
   if(name==='node:crypto')return crypto
@@ -98,4 +99,20 @@ test('a missing hosted RPC fails closed without a legacy mutation or raw backend
  await assert.rejects(gateAttempt(gate),/^Error: Gate unavailable\. Retry the same attempt\.$/)
  await assert.rejects(saveTaskComment({event:'ev',task:'task',author:'user',body:'text',requestId:'same'}),/^Error: Comment could not be saved\. Retry the same comment\.$/)
  assert.equal(writes.length,0)
+})
+
+test('single-day gate and lead override cannot admit before or after the IST event day',async()=>{
+ const today=admissions.istDay()
+ const before=nextDay(today)
+ const past=new Date(Date.parse(today+'T00:00:00Z')-86_400_000).toISOString().slice(0,10)
+ for(const [eventDay,verdict] of [[before,'not today'],[past,'expired']]){
+  const {gateAttempt,stored}=harness({eventDay})
+  assert.equal((await gateAttempt(gate)).result,verdict)
+  assert.equal((await gateAttempt({...gate,actor:'demo1',note:'Manual check',attemptId:'manual'})).result,verdict)
+  assert.equal(stored().registrations.find(r=>r.id==='reg-a').admitted_at,undefined)
+  assert.equal(stored().entry_logs.length,2)
+ }
+ const {gateAttempt}=harness({eventDay:today})
+ assert.equal((await gateAttempt(gate)).result,'admitted')
+ assert.equal((await gateAttempt({...gate,attemptId:'new'})).result,'duplicate')
 })

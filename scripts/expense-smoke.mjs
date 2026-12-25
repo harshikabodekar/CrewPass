@@ -1,3 +1,4 @@
+import {fixtureEventFields} from './fixture-event.mjs'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
 const base=process.env.CREWPASS_TEST_URL||'http://127.0.0.1:3000'
@@ -27,6 +28,6 @@ await api('demo3','expense_create',{mode:'manual',...info},400)
 await api('demo1','expense_create',{mode:'manual',...info,amount:'1e2'},400)
 await api('demo1','expense_create',{mode:'photo',...info,receipt:'data:image/jpeg;base64,/9j/AAAA'},400)
 await api('demo1','expense_create',{mode:'photo',...info,payment:jpeg},400)
-const other=(await api('demo0','create',{name:'Aditi Sen',phone:'+919876543210',title:'QA separate event',venue:'Test Hall',date:'2030-01-02',methods:['any']})).id
+const other=(await api('demo0','create',{...fixtureEventFields,name:'Aditi Sen',phone:'+919876543210',title:'QA separate event',venue:'Test Hall',date:'2030-01-02',methods:['any']})).id
 await api('demo0','expense_photo',{id,kind:'receipt',event:other},400)
 console.log('Expense API: both entry types, private attachments, exact INR, cross-role and cross-event denial passed')

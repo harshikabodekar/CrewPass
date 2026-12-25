@@ -1,6 +1,6 @@
 import {admin,demo} from './store'
 import {RequestInputError} from './ai-request.mjs'
-import {nudgePhonePush} from './phone-push'
+import {nudgePhonePush} from './phone-push-service'
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i
 function invalid(message:string):never{throw new RequestInputError(400,'invalid_team_help',message)}
 export async function teamHelp(b:Record<string,unknown>,user:string){

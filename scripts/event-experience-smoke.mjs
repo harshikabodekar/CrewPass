@@ -1,3 +1,4 @@
+import {fixtureEventFields} from './fixture-event.mjs'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {realpathSync} from 'node:fs'
@@ -14,7 +15,7 @@ async function api(role,action,b={},expect=200){
 }
 const today=new Date(Date.now()+19_800_000).toISOString().slice(0,10)
 const tomorrow=new Date(Date.parse(today)+86_400_000).toISOString().slice(0,10)
-const fields={name:'Test Organizer',phone:'0000000000',title:'Test Campus Operations',venue:'Hall',date:today,startTime:'09:30',methods:['any'],teamNames:'Entry, Stage',description:'Bring your ticket',gateLabel:'East gate'}
+const fields={...fixtureEventFields,name:'Test Organizer',phone:'0000000000',title:'Test Campus Operations',venue:'Hall',date:today,startTime:'09:30',methods:['any'],teamNames:'Entry, Stage',description:'Bring your ticket',gateLabel:'East gate'}
 const image='data:image/jpeg;base64,'+(await sharp({create:{width:10,height:10,channels:3,background:'blue'}}).jpeg().toBuffer()).toString('base64')
 const visitor={name:'Test Guest',image,consent:true,role:'organiser'}
 const {id:paid}=await api(0,'create',{...fields,pricingMode:'paid',amount:'100.50',gateway:'razorpay',published:'true'})

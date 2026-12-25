@@ -9,3 +9,4 @@ next-env.d.ts
 .local/
 public/zxing_full.wasm
 public/icon-*.png
+supabase/.temp/

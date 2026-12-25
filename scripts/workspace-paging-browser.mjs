@@ -63,7 +63,7 @@ try{
  await p.getByText(counts.done+' / '+counts.total+' tasks done',{exact:true}).waitFor()
  await nav('Board');await task(1).waitFor()
  assert.equal(await task(125).count(),0)
- await p.getByText('Showing 100 of '+counts.total+' tasks.',{exact:false}).waitFor()
+ await p.getByText('Showing 100 of '+counts.total+' visible tasks.',{exact:false}).waitFor()
  await btn('Load more tasks').evaluate(e=>{e.click();e.click()})
  await task(125).waitFor()
  assert.equal(fetches.tasks,1)

@@ -9,7 +9,7 @@ const transpile=url=>ts.transpileModule(readFileSync(new URL(url,import.meta.url
 const pages={},storeCode=transpile('../lib/store.ts')
 new Function('exports',transpile('../lib/state-pages.ts'))(pages)
 const uid=n=>'00000000-0000-0000-0000-'+String(n).padStart(12,'0')
-const date='2030-01-01'
+const date=admission.istDay()
 const event='fixture-event'
 const task=(n,e=event)=>({id:uid(n),event:e,title:'Before',status:n%3===0?'done':'assigned',assignee:n%2===0?'demo7':'someone',private_extra:'omit'})
 function harness({demo=true,rpc}={}){
@@ -41,6 +41,7 @@ function harness({demo=true,rpc}={}){
   if(name==='@supabase/supabase-js')return fakeStore
   if(name==='./seed')return {seed:()=>structuredClone(pristine)}
   if(name==='./state-pages')return pages
+  if(name==='./team-progress'){const teams={};new Function('exports',ts.transpileModule(readFileSync(new URL('../lib/team-progress.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(teams);return teams}
   if(name==='./admission-days.mjs')return admission
   if(name==='node:crypto')return crypto
   if(name==='node:async_hooks')return {AsyncLocalStorage}

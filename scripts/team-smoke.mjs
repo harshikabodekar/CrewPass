@@ -1,3 +1,4 @@
+import {fixtureEventFields} from './fixture-event.mjs'
 import assert from 'node:assert/strict'
 const base=process.env.CREWPASS_TEST_URL||'http://127.0.0.1:3000'
 const profile={name:'Fixture Person',phone:'0000000000'}
@@ -6,7 +7,7 @@ async function api(role,action,args={},expect=200){
  const r=await fetch(base+'/api',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer demo'+role},body:JSON.stringify({action,event,...args})})
  const json=await r.json();assert.equal(r.status,expect,JSON.stringify(json).slice(0,240));return json
 }
-event=(await api(0,'create',{...profile,title:'Team tracking fixture',venue:'Test Hall',date:'2030-03-01',methods:['any'],teamNames:'Design, Stage, design'})).id
+event=(await api(0,'create',{...fixtureEventFields,...profile,title:'Team tracking fixture',venue:'Test Hall',date:'2030-03-01',methods:['any'],teamNames:'Design, Stage, design'})).id
 assert.deepEqual((await api(0,'list')).events.find(x=>x.id===event).teams,['Core','Design','Stage'])
 await api(1,'join',{...profile,requestedRole:'lead',team:'Unlisted'},400)
 async function request(n,role,team){
@@ -74,3 +75,29 @@ assert.equal((await api(0,'team_progress')).reports.find(x=>x.team==='Stage').co
 await api(7,'team_extra_request',{team:'Hospitality',reason:'No third team'},400)
 await api(0,'team_extra_decide',{id:queue[0].id,decision:'rejected'},400)
 console.log('Extra membership: pending isolation, organizer-only approval, second-team reviews and assignment passed')
+
+import {randomUUID} from 'node:crypto'
+const scopedLead=await api(1,'state'),scopedCoord=await api(2,'state'),scopedOrg=await api(0,'state')
+assert.ok(scopedLead.tasks.every(t=>t.team==='Design'))
+assert.ok(scopedCoord.tasks.every(t=>t.team==='Stage'))
+assert.ok(!scopedLead.directory.some(m=>m.user==='demo2'))
+assert.ok(!scopedCoord.directory.some(m=>m.user==='demo1'))
+assert.ok(scopedLead.eventProgress.some(t=>t.team==='Stage'&&t.total===2))
+assert.ok(scopedOrg.tasks.some(t=>t.title==='Sound board'))
+assert.equal(scopedLead.visibleTaskCount,2)
+const privateTask=scopedOrg.tasks.find(t=>t.title==='Sound board')
+const ownTask=scopedOrg.tasks.find(t=>t.title==='Social cards')
+await api(1,'message',{id:privateTask.id,body:'Must not read or post across teams',requestId:randomUUID()},404)
+await api(0,'message',{id:privateTask.id,body:'Private Stage note',requestId:randomUUID()})
+await api(1,'message',{id:ownTask.id,body:'Design update',requestId:randomUUID()})
+const notes=await api(1,'state')
+assert.ok(notes.messages.some(m=>m.body==='Design update'))
+assert.ok(!notes.messages.some(m=>m.body==='Private Stage note'))
+for(let i=0;i<105;i+=40)await api(0,'assign',{tasks:Array.from({length:Math.min(40,105-i)},(_,j)=>({title:'Scoped page '+(i+j),team:'Design',due_at,assignee:'demo7'}))})
+const firstScoped=await api(1,'state')
+assert.equal(firstScoped.visibleTaskCount,107)
+assert.ok(firstScoped.statePage.tasks)
+const nextScoped=await api(1,'state_page',{section:'tasks',cursor:firstScoped.statePage.tasks})
+assert.equal(firstScoped.tasks.length+nextScoped.items.length,107)
+assert.ok([...firstScoped.tasks,...nextScoped.items].every(t=>t.team==='Design'))
+console.log('Own-team detail, private roster and messages, aggregate event overview and scoped pagination passed')

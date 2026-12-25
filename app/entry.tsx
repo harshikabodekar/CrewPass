@@ -8,7 +8,7 @@ async function codec(){
  z.prepareZXingModule({overrides:{locateFile:()=>'/zxing_full.wasm'}})
  return z
 }
-export function Selfie({name,save,domains,busy,days=[]}:{name:string,save:Api,domains:string[],busy:boolean,days?:string[]}){
+export function Selfie({name,save,busy,days=[]}:{name:string,save:Api,busy:boolean,days?:string[]}){
  const [image,setImage]=useState(''),[error,setError]=useState(''),[camera,setCamera]=useState<'off'|'starting'|'live'>('off'),[ready,setReady]=useState(false),[consent,setConsent]=useState(false)
  const video=useRef<HTMLVideoElement>(null),stream=useRef<MediaStream|null>(null),generation=useRef(0)
  function stopTracks(){generation.current++;stream.current?.getTracks().forEach(t=>t.stop());stream.current=null;if(video.current)video.current.srcObject=null}
@@ -49,7 +49,6 @@ export function Selfie({name,save,domains,busy,days=[]}:{name:string,save:Api,do
    <li aria-current={camera!=='off'?'step':undefined}><b>02</b> Live selfie</li>
    <li aria-current={image&&camera==='off'?'step':undefined}><b>03</b> Entry pass</li>
   </ol>
-  {domains.length>0&&<small>Allowed email domains: {domains.join(', ')}</small>}
   <label>Full name and surname<input required name="name" autoComplete="name" defaultValue={name}/></label>
   {days.length>0&&<label>Pass validity<select name="admissionDay" defaultValue="all"><option value="all">All event days</option>{days.map(day=><option key={day} value={day}>{ticketDay(day)}</option>)}</select></label>}
   <fieldset className="selfie-studio"><legend>Live selfie</legend>
@@ -70,7 +69,7 @@ export function Selfie({name,save,domains,busy,days=[]}:{name:string,save:Api,do
   <button className="primary" disabled={busy||!consent||!image||camera!=='off'}><Ticket/>{busy?'Creating pass…':'Create my pass'}</button>
  </form>
 }
-type TicketDetails={reference:string,name:string,registered_at:string,event_name:string,venue:string,event_date:string,event_time?:string|null,admitted:boolean,expired:boolean,logo_url?:string,gate_label?:string,brand_theme?:{primary:string,accent:string,background:string},event_end_date?:string,eligible_days?:string[],checked_in_today?:boolean,valid_until?:string}
+type TicketDetails={entry_day_allowed?:boolean;reference:string,name:string,registered_at:string,event_name:string,venue:string,event_date:string,event_time?:string|null,admitted:boolean,expired:boolean,logo_url?:string,gate_label?:string,brand_theme?:{primary:string,accent:string,background:string},event_end_date?:string,eligible_days?:string[],checked_in_today?:boolean,valid_until?:string}
 const india='Asia/Kolkata'
 const ticketDay=(date:string)=>new Date(date+'T12:00:00+05:30').toLocaleDateString('en-IN',{dateStyle:'long',timeZone:india})
 const ticketTime=(date:string,time?:string|null)=>time?new Date(date+'T'+time.slice(0,5)+':00+05:30').toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',timeZone:india})+' IST':'Start time not announced'
@@ -138,7 +137,7 @@ export function Pass({api}:{api:Api}){
    {ticket?.admitted?<p className="entry-used"><CheckCircle2 aria-hidden="true"/>Already checked in</p>:ticket?.expired?<p role="status">This entry pass has expired.</p>:qr?<><img src={qr} className="qr" alt="Entry QR code"/><b className="ticket-valid">Valid through {ticketDay(ticket!.valid_until||ticket!.event_date)} (IST)</b></>:<p role="status">{error||'Generating your entry QR…'}</p>}
    {error&&<button type="button" onClick={()=>retry.current()}>Retry loading pass</button>}
    {ticket?.checked_in_today&&<p className="entry-used" role="status"><CheckCircle2 aria-hidden="true"/>Already checked in today</p>}
-   <small>{ticket?.eligible_days?.length?'One entry per eligible day. Keep this pass private.':'One entry per person. Keep this pass private and show it at the gate.'}</small>
+   <small>{ticket?.eligible_days?.length?'One entry per eligible day. Keep this pass private.':'One entry on the event date (IST). Keep this pass private and show it at the gate.'}</small>{ticket?.entry_day_allowed===false&&!ticket.expired&&!ticket.admitted&&<p role="status">Entry is not available today. Your QR remains valid for the eligible event day(s).</p>}
    {ticket?.eligible_days?.length ? <p>Entry days: {ticket.eligible_days.map(ticketDay).join(' · ')}</p> : null}
   </div>
   {ticket&&<div className="ticket-actions">

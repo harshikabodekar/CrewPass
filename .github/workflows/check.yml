@@ -5,37 +5,93 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      CREWPASS_LIVE_AI_ENABLED: '0'
+      CREWPASS_PUSH_ENABLED: '0'
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
           node-version: 22
-      - run: npm ci
-      - run: npm install --no-save playwright @google/genai@1
-      - run: npm test
-      - run: npm run build
-      - name: Exercise local demo
+      - name: Test and build inside disposable local-demo checkout
+        shell: bash
         run: |
-          npm run dev -- -H 127.0.0.1 &
+          set -euo pipefail
+          fixture="$(mktemp -d -t crewpass-ci-XXXXXXXX)"
+          cp -a app lib public scripts tests package.json package-lock.json next.config.mjs postcss.config.mjs tsconfig.json "$fixture/"
+          mkdir -p "$fixture/supabase"
+          cp -a supabase/migrations supabase/schema.sql "$fixture/supabase/"
+          cd "$fixture"
+          npm ci
+          npm test
+          npm run build
+          npx --no-install tsc --noEmit --incremental false
+          npx --no-install playwright install --with-deps chrome
+          export CREWPASS_LOCAL_DEMO=1 CREWPASS_TEST_URL=http://127.0.0.1:3000 CREWPASS_DISPOSABLE_DEMO=1 CREWPASS_TEST_BROWSERS=chrome
+          npm run dev -- -H 127.0.0.1 -p 3000 &
           trap 'kill $!' EXIT
-          curl --retry 12 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:3000/ > /dev/null
-          export CREWPASS_TEST_URL=http://127.0.0.1:3000 CREWPASS_DISPOSABLE_DEMO=1
+          curl --retry 20 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:3000/api/demo-health > /dev/null
           node scripts/browser.mjs
-          node scripts/event-experience-smoke.mjs
-          node scripts/public-event-smoke.mjs
-          node scripts/registration-access-smoke.mjs
+          node scripts/responsive-role-browser.mjs
+          node scripts/local-security-browser.mjs
+          node scripts/event-creation-recovery-browser.mjs
+          node scripts/expense-history-browser.mjs
+          node scripts/team-review-history-browser.mjs
+          for suite in event-experience public-event registration-access event-preview atomic-event-creation selfie-validation single-day-admission multi-day team expense phone-push-status; do
+            node "scripts/$suite-smoke.mjs"
+          done
           node scripts/smoke.mjs
-  database:
+  guarded-smokes:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - prefix: crewpass-ai-qa
+            suite: batch1-ai
+          - prefix: crewpass-retry-qa
+            suite: retry-operations
+          - prefix: crewpass-state-qa
+            suite: state-pagination
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      CREWPASS_LIVE_AI_ENABLED: '0'
+      CREWPASS_PUSH_ENABLED: '0'
+      CREWPASS_LOCAL_DEMO: '1'
     steps:
       - uses: actions/checkout@v6
-      - name: Check schema and gate function in disposable PostgreSQL
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Run in fresh guarded fixture checkout
+        shell: bash
         run: |
+          set -euo pipefail
+          fixture="$(mktemp -d -t ${{ matrix.prefix }}-XXXXXXXX)"
+          cp -a app lib public scripts tests package.json package-lock.json next.config.mjs postcss.config.mjs tsconfig.json "$fixture/"
+          mkdir -p "$fixture/supabase"
+          cp -a supabase/migrations supabase/schema.sql "$fixture/supabase/"
+          cd "$fixture"
+          npm ci
+          npm run dev -- -H 127.0.0.1 -p 3000 &
+          trap 'kill $!' EXIT
+          curl --retry 20 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:3000/api/demo-health > /dev/null
+          node "scripts/${{ matrix.suite }}-smoke.mjs" http://127.0.0.1:3000/
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Check all migrations and SQL suites in disposable PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
           sudo systemctl start postgresql
-          {
-            sed '/^\\i /r supabase/schema.sql' tests/schema.sql | sed '/^\\i /d'
-            cat supabase/migrations/*.sql
-            cat tests/gate-migrations.sql tests/guest-invites.sql tests/workshops.sql tests/registration-access.sql
-          } | sudo -u postgres psql -v ON_ERROR_STOP=1
+          sudo -u postgres createdb crewpass_ci
+          node scripts/ci-db-plan.mjs --disposable | sudo -u postgres psql -X -d crewpass_ci -v ON_ERROR_STOP=1

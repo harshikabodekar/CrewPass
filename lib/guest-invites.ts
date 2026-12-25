@@ -1,4 +1,5 @@
 import {admin,demo,insert,redeemDemoGuestInvite,rows,update} from './store'
+import {completeRegistration} from './register-attendee'
 import {guestInviteAvailable,guestInviteSettings,guestTokenHash,newGuestToken} from './guest-invite-policy.mjs'
 
 export async function guestInviteAction(b:any,event:string,user:string,role:string,memberPresent:boolean){
@@ -28,6 +29,8 @@ export async function guestInviteAction(b:any,event:string,user:string,role:stri
 export async function redeemGuestInvite(token:unknown,event:string,user:string,method:string,path:string){
  const hash=guestTokenHash(token)
  if(demo){redeemDemoGuestInvite(event,user,hash,{method,selfie_path:path,consent_at:new Date().toISOString()});return}
- const {error}=await admin().rpc('redeem_guest_invite',{e:event,attendee:user,invite_hash:hash,verification_method:method,photo_path:path})
- if(error)throw Error('Could not use this guest invite. It may be expired, full or revoked, or you may already be registered.')
+ return completeRegistration(event,user,path,async()=>{
+  const {error}=await admin().rpc('redeem_guest_invite',{e:event,attendee:user,invite_hash:hash,verification_method:method,photo_path:path})
+  return {ok:!error,errorCode:error?.code}
+ },'Could not use this guest invite. It may be expired, full or revoked, or you may already be registered.')
 }

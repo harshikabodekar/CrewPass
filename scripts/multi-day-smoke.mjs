@@ -1,3 +1,4 @@
+import {fixtureEventFields} from './fixture-event.mjs'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
 import {istDay} from '../lib/admission-days.mjs'
@@ -11,7 +12,7 @@ const api=async(role,action,body,expected=200)=>{
 }
 const today=istDay(),tomorrow=istDay(Date.now()+86_400_000)
 const profiles={name:'Multi Day Tester',phone:'0000000000'}
-const {id:event}=await api(0,'create',{...profiles,title:'Synthetic Weekend',venue:'Studio A',date:today,endDate:tomorrow,methods:['any'],teamNames:'Gate'})
+const {id:event}=await api(0,'create',{...fixtureEventFields,...profiles,title:'Synthetic Weekend',venue:'Studio A',date:today,endDate:tomorrow,methods:['any'],teamNames:'Gate'})
 await api(3,'join',{...profiles,event})
 const {member}=await api(3,'state',{event})
 await api(0,'approve',{event,id:member.id,role:'gate',team:'Gate',designation:'Gate'})

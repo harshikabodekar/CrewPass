@@ -1,5 +1,6 @@
 import {createClient} from '@supabase/supabase-js'
 import {seed} from './seed'
+import {sameTeam,keyTeam} from './team-progress'
 import {festivalDays,istDay,admissionDecision} from './admission-days.mjs'
 import {randomUUID,randomBytes} from 'node:crypto'
 import {AsyncLocalStorage} from 'node:async_hooks'
@@ -62,16 +63,52 @@ export async function rows(table:string,f:Row={}):Promise<Row[]>{
 
 export {InvalidStateCursor} from './state-pages'
 /** The event must already be authorized by the caller. Returns at most 100 UI rows. */
-export async function stateRowsPage(section:StateSection,event:string,cursor?:string):Promise<{items:Row[];next:string|null}>{
+function demoCrewScope(event:string,user:string){
+ const d=snapshot(),actor=d.memberships.find((m:Row)=>m.event===event&&m.user===user&&m.status==='approved'&&['organiser','lead','coordinator','volunteer','gate'].includes(m.role))
+ const teamsFor=(m:Row)=>[m.team,...(['coordinator','volunteer'].includes(m.role)?d.coordinator_team_requests.filter((r:Row)=>r.event===event&&r.user===m.user&&r.status==='approved').map((r:Row)=>r.team):[])].filter(Boolean)
+ const actorTeams=actor?teamsFor(actor):[]
+ const task=(t:Row)=>!!actor&&t.event===event&&(actor.role==='organiser'||t.assignee===user||actorTeams.some(a=>sameTeam(a,t.team)))
+ const member=(m:Row)=>!!actor&&m.event===event&&m.role!=='attendee'&&(actor.role==='organiser'?['approved','pending'].includes(m.status):m.status==='approved'&&(m.user===user||teamsFor(m).some(t=>actorTeams.some(a=>sameTeam(a,t)))))
+ return {task,member}
+}
+export async function canReadCrewTask(event:string,user:string,task:Row){
+ if(demo)return demoCrewScope(event,user).task(task)
+ const {data,error}=await admin().rpc('crew_task_visible',{p_event:event,p_actor:user,p_team:task.team??null,p_assignee:task.assignee??null})
+ if(error)throw Error('Could not check task scope')
+ return data===true
+}
+export async function scopedCrewMemberships(event:string,user:string):Promise<Row[]>{
+ if(demo)return structuredClone(snapshot().memberships.filter(demoCrewScope(event,user).member))
+ const out:Row[]=[]
+ for(let offset=0;;offset+=250){
+  const {data,error}=await admin().rpc('scoped_crew_memberships',{p_event:event,p_actor:user}).range(offset,offset+249)
+  if(error||!Array.isArray(data))throw Error('Could not load team directory')
+  out.push(...data);if(data.length<250)return out
+ }
+}
+export async function crewEventSummary(event:string,user:string){
+ if(demo){
+  const counts=new Map<string,{team:string,total:number,done:number,stuck:number}>(),scope=demoCrewScope(event,user)
+  let visible=0
+  for(const t of snapshot().tasks){if(t.event!==event)continue;if(scope.task(t))visible++;const k=keyTeam(t.team);if(!k)continue;const x=counts.get(k)||{team:t.team,total:0,done:0,stuck:0};x.total++;if(t.status==='done')x.done++;if(t.status==='stuck')x.stuck++;counts.set(k,x)}
+  return {teams:[...counts.values()].sort((a,b)=>a.team.localeCompare(b.team)),visible}
+ }
+ const {data,error}=await admin().rpc('crew_event_summary',{p_event:event,p_actor:user})
+ if(error||!data||!Array.isArray(data.teams)||!Number.isSafeInteger(data.visible))throw Error('Could not load event progress')
+ return data
+}
+export async function stateRowsPage(section:StateSection,event:string,cursor?:string,actor?:string):Promise<{items:Row[];next:string|null}>{
  const after=readStateCursor(section,event,cursor,demo)
  let page:Row[]
  if(demo){
-  page=demoStatePage(section,snapshot()[section],event,after)
+  let source=snapshot()[section]
+  if(actor){const scope=demoCrewScope(event,actor);if(section==='tasks')source=source.filter(scope.task);else{const allowed=new Set(snapshot().tasks.filter(scope.task).map((t:Row)=>t.id));source=source.filter((m:Row)=>allowed.has(m.task))}}
+  page=demoStatePage(section,source,event,after)
  }else{
-  const db=admin()
+  const db=admin(),args={p_event:event,...(actor?{p_actor:actor}:{})}
   const {data,error}=section==='tasks'
-   ?await db.rpc('state_tasks_page',{p_event:event,p_after:after?.id??null})
-   :await db.rpc('state_messages_page',{p_event:event,p_before_created:after?.at??null,p_before_id:after?.id??null})
+   ?await db.rpc(actor?'scoped_state_tasks_page':'state_tasks_page',{...args,p_after:after?.id??null})
+   :await db.rpc(actor?'scoped_state_messages_page':'state_messages_page',{...args,p_before_created:after?.at??null,p_before_id:after?.id??null})
   if(error||!Array.isArray(data))throw Error('Database read failed')
   page=data
  }
@@ -147,8 +184,10 @@ function applyDemoGate(state:Row,e:string,r:string,actor:string,note:string|null
    registration.admitted_at??=now
   }
  }else{
-  result=!registration?'invalid':registration.admitted_at?'duplicate':note?'override':'admitted'
-  if(registration&&!registration.admitted_at)registration.admitted_at=now
+  const event=state.events.find((v:Row)=>v.id===e)
+  if(!event?.date)throw Error('Single-day admission unavailable')
+  result=registration?admissionDecision([event.date],null,istDay(),Boolean(registration.admitted_at),note):'invalid'
+  if(registration&&(result==='admitted'||result==='override'))registration.admitted_at=now
  }
  const registrationId=registration?r:null
  state.entry_logs.push({event:e,registration:registrationId,scanned_by:actor,result,reason:note,created_at:now})
@@ -233,6 +272,30 @@ export async function saveTaskComment({event,task,author,body,requestId}:TaskCom
  return {id}
 }
 
+export function createDemoEvent(actor:string,requestId:string,fingerprint:string,profile:Row,event:Row):string{
+ const d=load()
+ d.event_creation_attempts??=[]
+ const previous=d.event_creation_attempts.find((r:Row)=>r.actor===actor&&r.request_id===requestId)
+ if(previous){if(previous.fingerprint!==fingerprint)throw new RetryConflict();return previous.event}
+ const existing=d.profiles.find((r:Row)=>r.id===actor)
+ if(existing)Object.assign(existing,profile)
+ else d.profiles.push({id:actor,...profile})
+ const id=randomUUID()
+ d.events.push({...event,id,owner_id:actor})
+ d.memberships.push({id:randomUUID(),event:id,user:actor,role:'organiser',designation:'Organiser',team:'Core',status:'approved'})
+ d.event_creation_attempts.push({actor,request_id:requestId,fingerprint,event:id})
+ save(d)
+ return id
+}
+export function registerDemoAttendee(event:string,user:string,registration:Row){
+ const d=load()
+ if(d.registrations.some((r:Row)=>r.event===event&&r.user===user))throw Error('Already registered')
+ const member=d.memberships.find((m:Row)=>m.event===event&&m.user===user)
+ if(member&&(member.role!=='attendee'||member.status!=='approved'))throw Error('Registration cannot change roles.')
+ if(!member)d.memberships.push({id:randomUUID(),event,user,role:'attendee',status:'approved'})
+ d.registrations.push({id:randomUUID(),event,user,...registration})
+ save(d)
+}
 export function redeemDemoGuestInvite(event:string,user:string,hash:string,registration:Row){
  const d=load()
  const invite=d.guest_invites.find((r:Row)=>r.event===event&&r.token_hash===hash)

@@ -25,3 +25,12 @@ test('all days, single day, before opening, and after closing enforce eligibilit
  assert.equal(admissionDecision(days,all,'2027-01-31',false,null),'not today')
  assert.equal(admissionDecision(days,all,'2027-02-03',false,null),'expired')
 })
+
+test('single day switches at midnight IST, independent of UTC date',()=>{
+ const days=['2030-01-22']
+ const decision=iso=>admissionDecision(days,null,istDay(Date.parse(iso)),false,null)
+ assert.equal(decision('2030-01-21T18:29:59.999Z'),'not today')
+ assert.equal(decision('2030-01-21T18:30:00.000Z'),'admitted')
+ assert.equal(decision('2030-01-22T18:29:59.999Z'),'admitted')
+ assert.equal(decision('2030-01-22T18:30:00.000Z'),'expired')
+})

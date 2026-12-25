@@ -63,3 +63,48 @@
 .event-experience-options label small{color:var(--muted)}
 .event-experience-note{display:grid;gap:4px;border-inline-start:3px solid var(--accent);padding:9px}
 .event-experience-note small{display:block;color:var(--fg)}
+
+.event-experience-draft-status{font-size:13px;color:var(--muted);margin:8px 0}
+.event-experience-draft-results{display:grid;gap:12px;padding-top:10px;min-width:0}
+.event-experience-draft-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,218px),1fr));gap:12px;min-width:0}
+.event-experience-draft-card{display:grid;grid-template-rows:auto minmax(138px,1fr) auto auto;gap:12px;padding:12px;border:1px solid var(--edge);border-radius:16px;min-width:0;background:var(--bg)}
+.event-experience-draft-card[data-selected=true]{border-color:var(--accent);outline:1px solid var(--accent)}
+.event-experience-draft-heading{display:grid;gap:5px;min-width:0}
+.event-experience-draft-heading small{font-size:10px;font-weight:750;letter-spacing:.1em;color:var(--muted)}
+.event-experience-draft-heading strong{font-size:16px;overflow-wrap:anywhere}
+.event-experience-draft-heading p{margin:0;color:var(--muted);font-size:13px;line-height:1.45}
+.event-experience-draft-card .event-experience-preview{min-height:138px;padding:14px}
+.event-experience-draft-card .event-experience-preview strong{font-size:21px}
+.event-experience-palette{display:flex;height:20px;overflow:hidden;border-radius:7px;border:1px solid var(--edge)}
+.event-experience-palette span{flex:1;min-width:0}
+.event-experience-draft-card>button{min-height:44px;width:100%;text-align:center}
+.event-experience-draft-card>button[aria-pressed=true]{background:var(--soft);border-color:var(--accent)}
+
+/* Preview mirrors the attendee page and admission ticket, no actual QR is issued. */
+.event-experience-preview{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;padding:9px;align-content:start;background:var(--event-bg);color:var(--event-fg)}
+.theme-preview-masthead{display:flex;align-items:center;justify-content:space-between;gap:5px;background:#000021;color:#f5f7ff;border-radius:7px;padding:6px 9px}
+.theme-preview-masthead b{font-size:12px;font-weight:800}
+.theme-preview-masthead small{font-size:8px;letter-spacing:.08em}
+.theme-preview-cover{position:relative;isolation:isolate;overflow:hidden;display:grid;justify-items:start;gap:6px;padding:13px;border-radius:12px;color:white;background:#1c1732;min-width:0}
+.theme-preview-cover strong{font-size:20px;letter-spacing:-.045em;overflow-wrap:anywhere;line-height:1.09}
+.theme-preview-cover small{font-size:9px;color:inherit;letter-spacing:.06em}
+.theme-preview-cover .event-experience-art{inset:0;width:100%;height:100%;mask-image:none;opacity:.8;background:linear-gradient(100deg,#100b22 5%,#120e27e6 43%,transparent 100%),repeating-linear-gradient(130deg,transparent 0 13px,var(--event-accent) 15px 16px,transparent 19px 34px),var(--event-primary)}
+.event-experience-preview[data-preset=sunrise] .theme-preview-cover .event-experience-art{opacity:.5;background:repeating-radial-gradient(ellipse at 87% 92%,transparent 0 17px,var(--event-accent) 19px 22px,transparent 25px 29px)}
+.event-experience-preview[data-preset=minimal] .theme-preview-cover .event-experience-art{opacity:.18;background:linear-gradient(90deg,transparent 96%,var(--event-accent) 97%),linear-gradient(transparent 96%,var(--event-accent) 97%);background-size:1.5rem 1.5rem}
+.event-experience-preview[data-preset=night] .theme-preview-cover .event-experience-art{opacity:.48;background:radial-gradient(circle at 80% 25%,var(--event-accent) 0 1px,transparent 2px);background-size:17px 19px}
+.event-experience-preview[data-preset=night] .theme-preview-cover{justify-items:center;text-align:center}
+.event-experience-preview-pass .theme-preview-cover{background:var(--event-primary);color:var(--event-btn-fg)}
+.event-experience-preview-pass .theme-preview-cover .event-experience-art{opacity:.13;background:repeating-radial-gradient(circle at 100% 100%,transparent 0 10px,var(--event-accent) 10px 12px)}
+.theme-preview-footer{background:#fff;color:#242041;display:flex;align-items:center;flex-wrap:wrap;gap:7px;justify-content:space-between;padding:9px;border-radius:8px;font-size:11px}
+.theme-preview-footer .event-experience-sample{border-radius:10px;background:#242041;color:#fff;font-size:10px;padding:6px 9px}
+.theme-preview-footer>span>small{display:block;color:#555;font-size:9px;letter-spacing:0;font-weight:500}
+.theme-preview-qr{width:39px;height:39px;border:4px solid white;outline:1px solid #d2d2d2;background:repeating-linear-gradient(90deg,#252041 0 3px,#fff 3px 6px);opacity:.8}
+.event-experience-draft-card .event-experience-preview{padding:8px;min-height:178px}
+.event-experience-draft-card .event-experience-preview strong{font-size:20px}
+
+.app .overlay .theme-editor-dialog{width:min(100%,760px)}
+.event-experience-preview{justify-items:stretch}
+.event-experience-draft-card .theme-preview-cover{min-height:112px}
+.event-experience-draft-card>button{font-weight:700;background:var(--surface);border:1px solid var(--edge)}
+.event-experience-draft-card>button[aria-pressed=true]{background:var(--soft);outline:1px solid var(--accent)}
+@media(max-width:520px){.app .overlay .theme-editor-dialog{width:100%}}

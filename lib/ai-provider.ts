@@ -13,12 +13,18 @@ export class AiError extends Error {
 export type AiUsage={inputTokens:number,outputTokens:number,totalTokens:number}
 export type AiUsageCallback=(usage:AiUsage)=>void
 type Operation='ask'|'plan'|'voice'|'nudge'|'theme'
-const deadlineMs=4500
+const defaultDeadlineMs=4500
+const themeDeadlineMs=12000
 const promptBytes=8192, responseBytes=11800, audioBytes=1400000
-const outputTokens:Record<Operation,number>={ask:180,nudge:200,theme:375,plan:2600,voice:2600}
+const outputTokens:Record<Operation,number>={ask:180,nudge:200,theme:650,plan:2600,voice:2600}
 const allowedStatus=new Set([429,502,503,504])
 
-export function liveAiEnabled(){return process.env.CREWPASS_LIVE_AI_ENABLED==='1'}
+export function liveAiEnabled(operation?:string){
+ if(process.env.CREWPASS_LIVE_AI_ENABLED!=='1')return false
+ const scope=process.env.CREWPASS_LIVE_AI_SCOPE
+ if(scope==='theme-only')return operation==='theme'||operation==='theme_draft'
+ return !scope||scope==='all'
+}
 export function invalidDraft(){return new AiError(503,'ai_invalid_draft','The AI returned an incomplete draft. Please try a shorter request or continue manually.')}
 
 function safeError(err:unknown):{error:AiError,retry:boolean,delay?:number}{
@@ -40,7 +46,7 @@ function tokenCount(x:unknown){return typeof x==='number'&&Number.isSafeInteger(
 export async function providerJson(operation:Operation,systemInstruction:string,payload:unknown,options:{
  audio?:{mimeType:string,data:string},onUsage?:AiUsageCallback
 }={}):Promise<unknown>{
- if(!liveAiEnabled())throw new AiError(503,'ai_disabled','AI is turned off. You can still continue manually.')
+ if(!liveAiEnabled(operation))throw new AiError(503,'ai_disabled','AI is turned off. You can still continue manually.')
  const apiKey=process.env.GEMINI_API_KEY,model=process.env.GEMINI_MODEL
  if(!apiKey||!model)throw new AiError(401,'ai_provider_auth','AI is not configured correctly. Ask an organizer to check its settings.')
  const text=JSON.stringify(payload,(_key,value)=>typeof value==='string'?value.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi,'[email removed]').replace(/(?:\+?\d[ .()-]?){10,15}\b/g,'[phone removed]'):value)
@@ -54,6 +60,8 @@ export async function providerJson(operation:Operation,systemInstruction:string,
   if(Buffer.byteLength(data,'base64')>audioBytes)throw new AiError(413,'ai_audio_too_large','This recording is too large. Try a shorter voice note or type it.')
   parts.push({inlineData:{mimeType,data}})
  }
+ // Two palette drafts can take longer on the free tier; keep all other AI operations at the 4.5 s ceiling.
+ const deadlineMs=operation==='theme'?themeDeadlineMs:defaultDeadlineMs
  const controller=new AbortController()
  const start=performance.now()
  let timer:ReturnType<typeof setTimeout>|undefined

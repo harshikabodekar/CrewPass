@@ -1,4 +1,4 @@
-import wp from 'web-push'
+import {sendNotification} from 'web-push'
 import {after} from 'next/server'
 import {admin,demo} from './store'
 import {RequestInputError} from './ai-request.mjs'
@@ -60,7 +60,7 @@ export async function drainPhonePush(){
   if(sub.error||lease.error||!lease.data)return
   if(!sub.data){await current();return}
   try{
-   await wp.sendNotification({endpoint,keys:{p256dh:job.p256dh,auth:job.auth_secret}},
+   await sendNotification({endpoint,keys:{p256dh:job.p256dh,auth:job.auth_secret}},
     JSON.stringify({kind:job.kind,event:job.event,id:job.id,...(job.kind==='help'||job.kind==='help_claimed'?{task:job.source}:{})}),
     {TTL:300,urgency:'normal',timeout:2200,vapidDetails:{subject:k.subject,publicKey:k.publicKey,privateKey:k.privateKey}})
   }catch(error){

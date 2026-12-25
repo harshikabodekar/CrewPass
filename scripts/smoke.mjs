@@ -1,3 +1,5 @@
+import {fixtureEventFields} from './fixture-event.mjs'
+import {istDay} from '../lib/admission-days.mjs'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
 import {randomUUID} from 'node:crypto'
@@ -8,7 +10,7 @@ const api=async(role,action,data={},expect=200)=>{
  return x
 }
 const profile={name:'Test Person',phone:'0000000000'}
-const {id:event}=await api(0,'create',{...profile,title:randomUUID(),venue:'Hall',date:'2030-01-01',startTime:'09:30',methods:['any'],teamNames:'Gate, Stage'})
+const {id:event}=await api(0,'create',{...fixtureEventFields,...profile,title:randomUUID(),venue:'Hall',date:istDay(),startTime:'09:30',methods:['any'],teamNames:'Gate, Stage'})
 await api(3,'join',{event,...profile})
 const pending=await api(3,'state',{event})
 assert.ok(!pending.directory)
@@ -29,7 +31,7 @@ await api(4,'register',{event,image,name:'Test Guest',consent:true})
 assert.equal((await api(4,'state',{event})).schedule[0].title,'Fixture session')
 const pass=await api(4,'pass',{event}),{token}=pass
 assert.equal((await api(4,'pass',{event})).token,token)
-assert.equal(pass.ticket.event_date,'2030-01-01')
+assert.equal(pass.ticket.event_date,istDay())
 assert.equal(pass.ticket.event_time,'09:30')
 assert.ok(Number.isFinite(Date.parse(pass.ticket.registered_at)))
 await api(4,'scan',{event,token},403)

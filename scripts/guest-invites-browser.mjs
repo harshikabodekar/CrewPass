@@ -28,7 +28,7 @@ try{
  const href=await link.inputValue()
  assert.match(href,/&join=guest#invite=[A-Za-z0-9_-]{43}$/)
  await attendee.goto(href.slice(0,href.indexOf('#'))+'#invite=invalid')
- assert.equal(await attendee.getByRole('radio',{name:/Participant/}).isChecked(),true)
+ await attendee.getByText('Participant invitation. Use an email address permitted by the organizer.').waitFor();assert.equal(await attendee.getByRole('radio',{name:/Organizer/}).count(),0);assert.equal(await attendee.getByRole('button',{name:'Continue with Google'}).count(),0)
  await enter(attendee)
  await attendee.getByText('Guest invite unavailable',{exact:true}).waitFor()
  assert.equal(await button(attendee,'Open camera').isDisabled(),true)

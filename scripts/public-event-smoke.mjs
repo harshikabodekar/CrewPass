@@ -1,3 +1,4 @@
+import {fixtureEventFields} from './fixture-event.mjs'
 import assert from 'node:assert/strict'
 import {createHash,randomUUID} from 'node:crypto'
 import {realpathSync} from 'node:fs'
@@ -25,7 +26,7 @@ async function api(action,body){
  return json
 }
 const stamp=randomUUID().slice(0,8)
-const fixture={
+const fixture={...fixtureEventFields,
  name:'Test Organizer',phone:'0000000000',venue:'Test Campus',date:'2030-03-01',
  startTime:'09:30',methods:['any'],domains:'internal-'+stamp+'.example',
  description:'Public details '+stamp,teamNames:'Hidden Crew '+stamp

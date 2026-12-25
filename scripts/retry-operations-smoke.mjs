@@ -7,6 +7,7 @@ import {basename,relative,sep} from 'node:path'
 import {tmpdir} from 'node:os'
 import sharp from 'sharp'
 import {istDay} from '../lib/admission-days.mjs'
+import {fixtureEventFields} from './fixture-event.mjs'
 
 const cwd=realpathSync(process.cwd()),rel=relative(realpathSync(tmpdir()),cwd)
 assert.ok(rel&&!rel.split(sep).includes('..')&&basename(cwd).startsWith('crewpass-retry-qa-')&&!existsSync('.git'),'Use a disposable crewpass-retry-qa-* copy')
@@ -20,7 +21,7 @@ async function api(user,action,body,expected=200){
  const x=await r.json();assert.equal(r.status,expected,JSON.stringify({action,status:r.status,error:x.error,code:x.code}));return x
 }
 const profile={name:'Synthetic Retry Operator',phone:'0000000000'}
-const {id:event}=await api('demo0','create',{...profile,title:'Batch 2 Retry QA',venue:'Fictional venue',date:istDay(),startTime:'10:00',accessMode:'any',teamNames:'Gate'})
+const {id:event}=await api('demo0','create',{...fixtureEventFields,...profile,title:'Batch 2 Retry QA',venue:'Fictional venue',date:istDay(),startTime:'10:00',accessMode:'any',teamNames:'Gate'})
 for(const [user,role] of [['demo3','gate'],['demo1','lead']]){
  await api(user,'join',{...profile,event})
  const {member}=await api(user,'state',{event})

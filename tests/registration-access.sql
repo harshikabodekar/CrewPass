@@ -27,3 +27,20 @@ begin
  insert into public.registrations(id,event,"user",consent_at) values(gen_random_uuid(),e,b,now());
  assert (select count(*) from public.registrations where event=e)=2;
 end $$;
+
+-- Stale appearance metadata cannot override a configured domain restriction.
+do $$
+declare e uuid:=gen_random_uuid(); a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid();
+begin
+ insert into auth.users(id) values(a),(b);
+ insert into public.profiles(id,full_name,email) values(a,'Unapproved','a@outside.test'),(b,'Approved','b@college.test');
+ insert into public.events(id,name,venue,date,verification_methods,allowed_email_domains,experience)
+ values(e,'Policy conflict','Hall',current_date+1,'{college}','{college.test}','{"accessMode":"any"}');
+ begin
+  insert into public.registrations(id,event,"user",consent_at) values(gen_random_uuid(),e,a,now());
+  raise exception 'Stale any mode bypassed domain' using errcode='XX000';
+ exception when raise_exception then null;
+ end;
+ insert into public.registrations(id,event,"user",consent_at) values(gen_random_uuid(),e,b,now());
+ assert (select count(*) from public.registrations where event=e)=1;
+end $$;

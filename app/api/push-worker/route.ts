@@ -1,5 +1,5 @@
 import {timingSafeEqual} from 'node:crypto'
-import {drainPhonePush} from '../../../lib/phone-push'
+import {drainPhonePush} from '../../../lib/phone-push-service'
 export const runtime='nodejs'
 export const maxDuration=30
 

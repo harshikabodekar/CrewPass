@@ -1,26 +1,35 @@
-import {admin,gateAttempt,saveTaskComment,RetryConflict,cloneEventTemplate,crewMemberships,crewProfiles,demo,insert,key,rows,stateRowsPage,stateTaskCounts,InvalidStateCursor,update,withRequestStore} from '../../lib/store'
+import {admin,gateAttempt,saveTaskComment,RetryConflict,cloneEventTemplate,crewMemberships,scopedCrewMemberships,crewEventSummary,canReadCrewTask,crewProfiles,demo,insert,key,rows,stateRowsPage,stateTaskCounts,InvalidStateCursor,update,withRequestStore} from '../../lib/store'
 import {issueEventPass,verify} from '../../lib/pass.mjs'
 import {suggest} from '../../lib/ai'
 import {themeDraft} from '../../lib/theme-draft'
+import {ApiRateError,reserveApiRate,isJourneyAction,journeyContext} from '../../lib/api-rate-limit.mjs'
 import {AiError,liveAiEnabled,type AiUsage} from '../../lib/ai-provider'
 import {withAiGuard} from '../../lib/ai-guard'
 import {requestTrace,REQUEST_ID_HEADER} from '../../lib/request-observability.mjs'
 import {boundedJson,isAiAction,normalizeAiInput,RequestInputError} from '../../lib/ai-request.mjs'
 import {normalizeEventPhone} from '../../lib/event-phone.mjs'
+import {validateSelfie} from '../../lib/selfie.mjs'
 import {canonicalRole,NewEventInputError,parseNewEvent,parseExperience,registrationBlock} from '../../lib/event-experience.mjs'
 import {lookupAttendees} from '../../lib/gate'
-import {accessBlock,modeForEvent,parseRegistrationAccess} from '../../lib/registration-access.mjs'
+import {accessBlock,modeForEvent,parseRegistrationAccess,participantIdentityBlock} from '../../lib/registration-access.mjs'
 import {myWorkshops,workshopChange} from '../../lib/workshop'
 import {teamHelp} from '../../lib/team-help'
-import {nudgePhonePush,phonePushAction} from '../../lib/phone-push'
+import {nudgePhonePush,phonePushAction} from '../../lib/phone-push-service'
 import {organizerInviteAction} from '../../lib/organizer-invites'
 import {guestInviteAction,redeemGuestInvite} from '../../lib/guest-invites'
+import {guestTokenHash} from '../../lib/guest-invite-policy.mjs'
 import {festivalDays,selectedAdmissionDays,istDay} from '../../lib/admission-days.mjs'
 import {createHash,randomUUID} from 'node:crypto'
 import {hasEmailOtp} from '../../lib/auth.mjs'
+import {verifyAccount} from '../../lib/server-auth'
 import {billingAction} from '../../lib/billing'
+import {reportTeamTotals} from '../../lib/event-report-totals'
+import {registerAttendee} from '../../lib/register-attendee'
+import {createOwnedEvent} from '../../lib/create-event'
 import {accountView,removeAvatar,saveAvatar} from '../../lib/profile-avatar'
-import {makeProgress,teamList,sameTeam} from '../../lib/team-progress'
+import {teamList,sameTeam} from '../../lib/team-progress'
+import {teamProgressReports} from '../../lib/team-progress-totals'
+import {teamReviewPage} from '../../lib/team-review-page'
 
 const logAiUsage=(action:string)=>(usage:AiUsage)=>console.info(JSON.stringify({event:'crewpass_ai_usage',action,...usage}))
 // Keep scoped database lookup plus provider time below the duplicate reservation window.
@@ -68,40 +77,46 @@ export async function POST(req:Request){
   retryOperation=['scan','override','message'].includes(b.action)
   const header=req.headers.get('authorization')||''
   const token=/^Bearer +(.+)$/i.exec(header)?.[1]||''
-  let user=token,email=''
+  let user=token,email='',emailCode=false
   if(demo){
    const ok=['localhost','127.0.0.1'].includes(new URL(req.url).hostname)&&/^demo[0-7]$/.test(user)
-   if(!ok&&(aiAction||retryOperation))throw new RequestInputError(401,'auth_required','Sign in again.')
-   check(ok)
-   email=user+'@example.test'
+   if(!ok)throw new RequestInputError(401,'auth_required','Sign in again.')
+   email=user+'@example.test';emailCode=true
   }else{
    if(!token&&(aiAction||retryOperation))throw new RequestInputError(401,'auth_required','Sign in again.')
    if(!token)throw new RequestInputError(401,'auth_required','Sign in again.')
-   const {data,error:authError}=await admin().auth.getUser(token)
-   if(authError?.code==='session_not_found'||authError?.name==='AuthSessionMissingError')
-    throw new RequestInputError(401,'session_ended','Your session ended. Sign in again.')
-   if((aiAction||retryOperation)&&!(data.user?.email_confirmed_at&&data.user.email))throw new RequestInputError(401,'auth_required','Sign in again.')
-   check(data.user?.email_confirmed_at&&data.user.email,'Sign in again')
-   user=data.user.id;email=data.user.email
-   if(b.action==='register'){
-    const {data:verified,error}=await admin().auth.getClaims(token)
-    check(!error&&verified?.claims.sub===user&&hasEmailOtp(verified.claims.amr),'To register for a pass, sign out and log in using an email code.')
+   // Verify both the account and OTP claims, in parallel for registration only.
+   const verifier=admin()
+   const [identity,claims]=await Promise.all([verifier.auth.getUser(token),['register','state'].includes(b.action)?verifier.auth.getClaims(token):Promise.resolve(undefined)])
+   const {data,error:authError}=identity
+   const account=verifyAccount(data.user,authError)
+   user=account.user;email=account.email
+   if(claims){
+    const {data:verified,error}=claims
+    emailCode=!error&&verified?.claims.sub===user&&hasEmailOtp(verified.claims.amr)
    }
   }
   if(aiAction){
-   if(!demo&&!liveAiEnabled())throw new AiError(503,'ai_disabled','Live AI is turned off. You can still use CrewPass without it.')
+   if(!demo&&!liveAiEnabled(aiAction))throw new AiError(503,'ai_disabled','Live AI is turned off. You can still use CrewPass without it.')
    const input=normalizeAiInput(b)
    const event=b.event===undefined||b.event===null||b.event===''?undefined:b.event
    if(event===undefined?aiAction!=='theme_draft':typeof event!=='string'||!(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(event)))
     throw new AiError(400,'invalid_ai_event','Choose a valid event first.')
    b={action:aiAction,event,...input}
   }
-  const result=await withRequestStore(()=>run(b,user,email))
+  let context: {profiles:Record<string,any>[];memberships:Record<string,any>[];events:Record<string,any>[];registrations:Record<string,any>[]}|undefined
+  if(!demo&&!aiAction){
+   if(isJourneyAction(action)){
+    if(typeof b.event!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(b.event))throw new RequestInputError(400,'request_rejected','Choose a valid event first.')
+    context=journeyContext(await reserveApiRate(()=>admin().rpc('reserve_crew_journey_request',{p_actor:user,p_event:b.event,p_action:action}).abortSignal(AbortSignal.timeout(1800)),user,action))
+   }else await reserveApiRate((args:{p_actor:string;p_category:string})=>admin().rpc('reserve_crew_api_request',args).abortSignal(AbortSignal.timeout(1800)),user,action,b.mode)
+  }
+  const result=await withRequestStore(()=>run(b,user,email,context,emailCode))
   return reply(result||{ok:true})
  }catch(e){
-  if(e instanceof AiError||e instanceof RequestInputError){
+  if(e instanceof AiError||e instanceof RequestInputError||e instanceof ApiRateError){
    const extra:Record<string,string>={}
-   if(e instanceof AiError&&e.retryAfterSeconds)extra['Retry-After']=String(e.retryAfterSeconds)
+   if((e instanceof AiError||e instanceof ApiRateError)&&e.retryAfterSeconds)extra['Retry-After']=String(e.retryAfterSeconds)
    return reply({error:e.message,code:e.code},e.status,e.code,extra)
   }
   if(e instanceof NewEventInputError)return reply({error:e.message,code:'event_input_required'},400,'event_input_required')
@@ -116,14 +131,17 @@ export async function POST(req:Request){
   return reply({error:'CrewPass could not complete this request. Try again.',code:'request_unavailable'},503,'request_unavailable')
  }
 }
-async function run(b:any,user:string,email:string){
+async function run(b:any,user:string,email:string,context?:{profiles:Record<string,any>[];memberships:Record<string,any>[];events:Record<string,any>[];registrations:Record<string,any>[]},emailCode=false){
  const {action,event}=b
  if(action==='team_help_list'||action==='team_help_respond')return teamHelp(b,user)
  if(['push_status','push_subscribe','push_unsubscribe'].includes(action))return phonePushAction(b,user)
  if(['organizer_invite_list','organizer_invite_create','organizer_invite_check','organizer_invite_accept','organizer_invite_revoke'].includes(action))return organizerInviteAction(b,user,email)
- const [profiles,memberships]=action==='list'
-  ?await Promise.all([rows('profiles',{id:user}),rows('memberships',{user})])
-  :[await rows('profiles',{id:user}),await rows('memberships',{user})]
+ // These are independent reads; only registration needs preloaded event and duplicate lookup.
+ const [profiles,memberships,registrationEvent,registrationRows]=context?[context.profiles,context.memberships,context.events,context.registrations]:await Promise.all([
+  rows('profiles',{id:user}),rows('memberships',{user}),
+  action==='register'?rows('events',{id:required(event)}):Promise.resolve(undefined),
+  action==='register'?rows('registrations',{event:required(event),user}):Promise.resolve(undefined)
+ ])
  const me=profiles[0]
  const mine:Record<string,any>[]=memberships.map(m=>({...m,role:canonicalRole(m.role)}))
  async function profile(crew:boolean,validatedPhone?:string){
@@ -149,16 +167,16 @@ async function run(b:any,user:string,email:string){
  if(action==='theme_draft'){
   if(event&&!mine.some(m=>m.event===event&&m.status==='approved'&&m.role==='organiser'))
    throw new AiError(403,'ai_role_required','Only the organizer can draft a theme for an existing event.')
-  return withAiGuard({user,event,action,input:{themePrompt:b.themePrompt}},()=>themeDraft(b.themePrompt,user,logAiUsage(action)))
+  return withAiGuard({user,event,action,input:{themePrompt:b.themePrompt,previousPalettes:b.previousPalettes}},()=>themeDraft(b.themePrompt,user,logAiUsage(action),b.previousPalettes))
  }
  if(action==='create'){
   const {mode,methods,domains}=parseRegistrationAccess(b)
   const {experience,...details}=parseNewEvent(b)
   let phone:string
   try{phone=normalizeEventPhone(b.phoneCountry,b.phoneLocal)}catch(e){throw new RequestInputError(400,'invalid_event_phone',e instanceof Error?e.message:'Enter a valid phone number.')}
-  await profile(true,phone)
-  const id=await insert('events',[{...details,...(!demo?{owner_id:user}:{}),experience:{...experience,accessMode:mode},verification_methods:methods,allowed_email_domains:domains,teams:teamList(['Core',...str(b.teamNames,1800).split(',')]).slice(0,25)}])
-  await insert('memberships',[{user,event:id,role:'organiser',designation:'Organiser',team:'Core',status:'approved'}])
+  const requestId=b.requestId===undefined?randomUUID():operationId(b.requestId)
+  const full_name=required(b.name)
+  const id=await createOwnedEvent(user,requestId,{full_name,email,phone},{...details,experience:{...experience,accessMode:mode},verification_methods:methods,allowed_email_domains:domains,teams:teamList(['Core',...str(b.teamNames,1800).split(',')]).slice(0,25)})
   return {id}
  }
  if(action==='list'){
@@ -166,13 +184,15 @@ async function run(b:any,user:string,email:string){
   const events=(await Promise.all(ids.map(id=>rows('events',{id})))).flat().map(e=>{
    const {owner_id,...visible}=e
    if(mine.some(m=>m.event===e.id&&m.role==='organiser'&&m.status==='approved'))return {...visible,owner:owner_id===user}
-   if(!e.experience?.pricing)return visible
-   const {studentDomains,...pricing}=e.experience.pricing
-   return {...visible,experience:{...e.experience,pricing}}
+   // Event links are navigable, not authorization to read organizer configuration.
+   // Team labels are needed to request crew membership; state supplies eligibility text.
+   const x=e.experience||{}
+   return {id:e.id,name:e.name,date:e.date,start_time:e.start_time,venue:e.venue,
+    teams:e.teams,experience:{accessMode:modeForEvent(e),endDate:x.endDate,theme:x.theme,logo:x.logo}}
   })
   return {events,me:await accountView(me,email),memberships:mine.map(({event,role,status})=>({event,role,status}))}
  }
- const ev=(await rows('events',{id:required(event)}))[0]
+ const ev=(registrationEvent??await rows('events',{id:required(event)}))[0]
  if(!ev&&isAiAction(action))throw new AiError(404,'ai_event_unavailable','That event is not available.')
  check(ev,'Unknown event link')
  const days=festivalDays(ev.date,ev.experience?.endDate)
@@ -191,28 +211,28 @@ async function run(b:any,user:string,email:string){
  const reg=async()=> (await rows('registrations',{event,user}))[0]
  if(action==='register'){
   check(!member||member.role==='attendee')
-  check(!await reg(),'Already registered')
+  check(!registrationRows?.[0],'Already registered')
+  const accessError=accessBlock(ev,email,b.invite!==undefined)
+  if(accessError)throw new RequestInputError(403,'participant_access_denied',accessError)
+  const identityError=participantIdentityBlock(ev,email,emailCode)
+  check(!identityError,identityError)
   const blocked=registrationBlock(ev.experience,email)
   check(!blocked,blocked)
-  const accessError=accessBlock(ev,email,b.invite!==undefined)
-  check(!accessError,accessError)
   check(b.consent===true&&typeof b.image==='string'&&b.image.startsWith('data:image/jpeg;base64,/9j/')&&b.image.length<2000000,'Consent and a JPEG selfie are required')
+  // Check invite syntax before any photo is uploaded.
+  if(b.invite!==undefined)guestTokenHash(b.invite)
+  const selfieBytes=await validateSelfie(b.image)
   const admission_days=days.length?selectedAdmissionDays(days,b.admissionDay):null
   await profile(false)
   let path=b.image
   if(!demo){
    path=event+'/'+randomUUID()+'.jpg'
-   const {error}=await admin().storage.from('selfies').upload(path,Buffer.from(b.image.split(',')[1],'base64'),{contentType:'image/jpeg'})
+   const {error}=await admin().storage.from('selfies').upload(path,selfieBytes,{contentType:'image/jpeg'})
    check(!error,'Selfie upload failed')
   }
-  try{
-   const method=ev.verification_methods.includes('any')?'any':ev.verification_methods[0]
-   if(b.invite!==undefined)await redeemGuestInvite(b.invite,event,user,method,path)
-   else {
-    if(!member)await insert('memberships',[{event,user,role:'attendee',status:'approved'}])
-    await insert('registrations',[{event,user,method,selfie_path:path,consent_at:new Date().toISOString(),...(days.length?{admission_days}:{})}])
-   }
-  }catch(e){if(!demo)await admin().storage.from('selfies').remove([path]);throw e}
+  const method=ev.verification_methods.includes('any')?'any':ev.verification_methods[0]
+  if(b.invite===undefined)await registerAttendee({event,user,method,path,days:admission_days})
+  else await redeemGuestInvite(b.invite,event,user,method,path)
   return {ok:true}
  }
  const role=member?.status==='approved'?member.role:''
@@ -319,29 +339,29 @@ async function run(b:any,user:string,email:string){
   await insert('team_reviews',[{event,team,body,author:user,author_name:me?.full_name||'Organizer',created_at:new Date().toISOString()}])
   return {ok:true}
  }
+ if(action==='team_review_page')return teamReviewPage(b,event,user,role,typeof member?.team==='string'?member.team:'')
  if(action==='team_progress'){
   check(['organiser','lead','coordinator'].includes(role))
   const ownTeam=typeof member?.team==='string'?member.team:''
-  const extras=await approvedExtras()
-  const reviewTeams=[ownTeam,...extras.filter(x=>role==='coordinator'&&x.user===user).map(x=>x.team)]
-  const reviews=(await rows('team_reviews',{event})).filter(r=>role==='organiser'||reviewTeams.some(t=>sameTeam(r.team,t))).sort((a,b)=>b.created_at.localeCompare(a.created_at)).map(({id,team,body,author_name,created_at})=>({id,team,body,author_name,created_at}))
   const reportTeams=role==='organiser'?teamChoices:ownTeam?[ownTeam]:[]
-  if(!['organiser','lead'].includes(role))return {reports:[],teams:reportTeams,reviews}
-  const members=await crewMemberships(event)
-  const tasks=await rows('tasks',{event})
-  const roster=members.filter(m=>m.role!=='attendee').map(m=>({user:m.user,role:m.role,team:m.team,status:m.status}))
-  const delegated=extras.flatMap(x=>{const m=roster.find(m=>m.user===x.user&&m.role==='coordinator'&&m.status==='approved');return m&&!sameTeam(m.team,x.team)?[{...m,team:x.team}]:[]})
-  const reports=makeProgress(teamChoices,[...roster,...delegated],tasks,role==='lead'?ownTeam:undefined)
-  await Promise.all(reports.map(async r=>{r.coordinators=await Promise.all(r.coordinators.map(async c=>({...c,name:(await rows('profiles',{id:c.id}))[0]?.full_name||'Coordinator'})))}))
-  return {reports,teams:reportTeams,reviews}
+  const [page,reports]=await Promise.all([teamReviewPage(b,event,user,role,ownTeam),['organiser','lead'].includes(role)?teamProgressReports(event,user,role,ownTeam,teamChoices):[]])
+  return {reports,teams:reportTeams,...page}
  }
  const manager=['organiser','lead'].includes(role)
  const crew=['organiser','lead','coordinator','gate'].includes(role)
- if(action==='state'&&!crew)return {member,registered:!!await reg(),user,updates:await announcements(),registrationBlock:accessBlock(ev,email,true)||registrationBlock(ev.experience,email),inviteRequired:modeForEvent(ev)==='invite',schedule:role==='attendee'?await rows('schedule_items',{event}):[],bookings:role==='attendee'?await myWorkshops(event,user):[]}
+ if(action==='state'&&!crew){
+  const registered=role==='attendee'&&Boolean(await reg())
+  const identityBlock=registered?'':participantIdentityBlock(ev,email,emailCode)
+  return {member,registered,user,participantGate:identityBlock,
+   updates:registered?await announcements():[],
+   registrationBlock:registered?'':identityBlock||registrationBlock(ev.experience,email),
+   inviteRequired:modeForEvent(ev)==='invite',
+   schedule:registered?await rows('schedule_items',{event}):[],bookings:registered?await myWorkshops(event,user):[]}
+ }
  if(action==='event_report'){
   check(role==='organiser')
-  const [counts,taskRows,expenses,admissionCounts]=await Promise.all([
-   entrySummary(event),rows('tasks',{event}),rows('expense_entries',{event}),
+  const [counts,teams,admissionCounts]=await Promise.all([
+   entrySummary(event),reportTeamTotals(event,user,teamChoices),
    Promise.all(days.map(async day=>{
     if(demo)return {day,total:(await rows('registration_admissions',{event,admission_day:day})).length}
     const {count,error}=await admin().from('registration_admissions').select('id',{head:true,count:'exact'}).eq('event',event).eq('admission_day',day)
@@ -349,10 +369,7 @@ async function run(b:any,user:string,email:string){
     return {day,total:count??0}
    }))
   ])
-  return {counts,admissionCounts:days.length?admissionCounts:[{day:ev.date,total:counts.admitted}], teams:teamChoices.map(team=>{
-   const work=taskRows.filter(t=>sameTeam(t.team,team)),costs=expenses.filter(e=>sameTeam(e.team,team))
-   return {team,tasks:work.length,done:work.filter(t=>t.status==='done').length,expenseCount:costs.length,expensePaise:costs.reduce((sum,r)=>sum+Number(r.amount_paise||0),0)}
-  })}
+  return {counts,admissionCounts:days.length?admissionCounts:[{day:ev.date,total:counts.admitted}],teams}
  }
  if(action==='schedule_save'){
   check(role==='organiser')
@@ -363,13 +380,15 @@ async function run(b:any,user:string,email:string){
   return {ok:true}
  }
  if(action==='pass'){
-  const r=await reg()
+  const r=context?context.registrations[0]:await reg()
   check(role==='attendee'&&r?.selfie_path)
   const eligible:string[]=days.length?(r.admission_days??days):[]
   const validUntil=eligible.at(-1)??ev.date
   const pass=issueEventPass(event,r.id,key(),validUntil)
   const checkedInToday=days.length>0&&(await rows('registration_admissions',{event,registration:r.id,admission_day:istDay()})).length>0
-  const ticket={reference:r.id,name:me?.full_name||'Participant',registered_at:r.consent_at,event_name:ev.name,venue:ev.venue,event_date:ev.date,event_time:ev.start_time||null,admitted:!days.length&&Boolean(r.admitted_at),checked_in_today:checkedInToday,eligible_days:eligible, valid_until:validUntil,event_end_date:days.at(-1),brand_theme:ev.experience?.theme,logo_url:ev.experience?.logo,gate_label:ev.experience?.gateLabel,expired:Date.now()>=pass.expires}
+  const today=istDay()
+  const entryDayAllowed=days.length?eligible.includes(today):today===ev.date
+  const ticket={entry_day_allowed:entryDayAllowed,reference:r.id,name:me?.full_name||'Participant',registered_at:r.consent_at,event_name:ev.name,venue:ev.venue,event_date:ev.date,event_time:ev.start_time||null,admitted:!days.length&&Boolean(r.admitted_at),checked_in_today:checkedInToday,eligible_days:eligible, valid_until:validUntil,event_end_date:days.at(-1),brand_theme:ev.experience?.theme,logo_url:ev.experience?.logo,gate_label:ev.experience?.gateLabel,expired:Date.now()>=pass.expires}
   return {...(ticket.admitted||ticket.expired?{}:pass),ticket}
  }
  if(isAiAction(action)){
@@ -425,27 +444,27 @@ async function run(b:any,user:string,email:string){
   if(!registration)return {result}
   const r=(await rows('registrations',{event,id:registration}))[0]
   if(!r)return {result}
-  const guest=(await rows('profiles',{id:r.user}))[0]
-  return {result,name:guest?.full_name||'Attendee',image:await photo(r.selfie_path)}
+  const [guests,image]=await Promise.all([rows('profiles',{id:r.user}),photo(r.selfie_path)])
+  return {result,name:guests[0]?.full_name||'Attendee',image}
  }
  if(action==='state_page'){
   if(!['tasks','messages'].includes(b.section)||typeof b.cursor!=='string'||!b.cursor||b.cursor.length>500)
    throw new RequestInputError(400,'invalid_state_cursor','Choose a valid event page.')
-  const {items,next}=await stateRowsPage(b.section,event,b.cursor)
+  const {items,next}=await stateRowsPage(b.section,event,b.cursor,user)
   return {section:b.section,items:b.section==='messages'?[...items].reverse():items,next}
  }
  if(action==='lookup'){
   check(role==='lead'||role==='gate')
   return {guests:await lookupAttendees(event,user,b.query)}
  }
- const members=(await crewMemberships(event,role==='organiser')).map((m):Record<string,any>=>({...m,role:canonicalRole(m.role)}))
+ const members=(await (action==='state'?scopedCrewMemberships(event,user):crewMemberships(event,role==='organiser'))).map((m):Record<string,any>=>({...m,role:canonicalRole(m.role)}))
  if(action==='approve'){
   check(role==='organiser'&&['lead','coordinator','gate'].includes(b.role))
   await update('memberships',{event,id:required(b.id),status:'pending'},{role:b.role,team:fromTeams(b.team),designation:required(b.designation),status:'approved'})
   return
  }
  const approved=members.filter(m=>m.status==='approved')
- const extraOwners=role==='lead'?(await approvedExtras()).filter(x=>sameTeam(x.team,member?.team)).map(x=>x.user):[]
+ const extraOwners=role==='lead'?(action==='state'?members.filter(m=>m.role==='coordinator'&&!sameTeam(m.team,member?.team)).map(m=>m.user):(await approvedExtras()).filter(x=>sameTeam(x.team,member?.team)).map(x=>x.user)):[]
  const canAssignMember=(m:Record<string,any>)=>role==='organiser'||sameTeam(m.team,member?.team)||m.role==='coordinator'&&extraOwners.includes(m.user)
  if(action==='assign'){
   check(manager&&(!b.leadOnly||role==='organiser')&&Array.isArray(b.tasks)&&b.tasks.length>0&&b.tasks.length<=40)
@@ -459,17 +478,17 @@ async function run(b:any,user:string,email:string){
   return
  }
  if(action==='state'){
-  const [directoryProfiles,taskPage,messagePage,taskCounts,entry,updates,schedule]=await Promise.all([
-   crewProfiles(members.map(m=>m.user)),stateRowsPage('tasks',event),stateRowsPage('messages',event),
+  const [directoryProfiles,taskPage,messagePage,taskCounts,entry,updates,schedule,summary]=await Promise.all([
+   crewProfiles(members.map(m=>m.user)),stateRowsPage('tasks',event,undefined,user),stateRowsPage('messages',event,undefined,user),
    stateTaskCounts(event,user),role==='organiser'?entrySummary(event):undefined,announcements(),
-   role==='organiser'?rows('schedule_items',{event}):undefined
+   role==='organiser'?rows('schedule_items',{event}):undefined,crewEventSummary(event,user)
   ])
   const directory=members.map(m=>{
    const p=directoryProfiles.get(m.user)
    return {...m,name:p?.full_name||'Crew member',phone:p?.phone||'',assignable:canAssignMember(m)}
   })
   return {user,member,directory,tasks:taskPage.items,messages:[...messagePage.items].reverse(),
-   statePage:{tasks:taskPage.next,messages:messagePage.next},taskCounts,entry,updates,schedule}
+   statePage:{tasks:taskPage.next,messages:messagePage.next},taskCounts,entry,updates,schedule,eventProgress:summary.teams,visibleTaskCount:summary.visible}
  }
  const task=typeof b.id==='string'&&b.id.length<=120?(await rows('tasks',{event,id:b.id}))[0]:undefined
  const mayManageTask=role==='organiser'||role==='lead'&&sameTeam(task?.team,member?.team)
@@ -483,7 +502,7 @@ async function run(b:any,user:string,email:string){
  }
  if(action==='message'){
   const requestId=operationId(b.requestId)
-  if(!task)throw new RequestInputError(404,'operation_task_unavailable','That task is no longer available.')
+  if(!task||!await canReadCrewTask(event,user,task))throw new RequestInputError(404,'operation_task_unavailable','That task is no longer available.')
   const body=operationText(b.body,800,'Enter a comment of up to 800 characters.')
   return saveTaskComment({event,task:task.id,author:user,body,requestId})
  }

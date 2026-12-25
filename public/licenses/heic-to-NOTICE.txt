@@ -1,0 +1,1 @@
+HEIC/HEIF logo decoding uses heic-to 1.6.7, LGPL-3.0 or later. Corresponding upstream source: https://github.com/hoppergee/heic-to and exact package: https://registry.npmjs.org/heic-to/-/heic-to-1.6.7.tgz . No modifications to the library. See heic-to-LICENSE.txt.

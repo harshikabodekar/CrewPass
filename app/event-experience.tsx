@@ -3,9 +3,11 @@
 import {useId, useRef, useState, type CSSProperties} from 'react'
 import './event-experience.css'
 import {useSingleFlight} from './use-single-flight'
+import {logoData} from './event-logo'
 
 type Theme = {preset: string; name: string; primary: string; accent: string; background: string; foreground: string}
-type Api = (action: string, body: Record<string, unknown>, signal?:AbortSignal) => Promise<{theme?: unknown; sample?: boolean}>
+type DraftTheme = Theme & {direction: string}
+type Api = (action: string, body: Record<string, unknown>, signal?:AbortSignal) => Promise<{themes?: unknown; theme?: unknown; sample?: boolean}>
 type PricingMode = 'free' | 'paid' | 'mixed'
 type Gateway = 'razorpay' | 'stripe'
 type Experience = {
@@ -26,14 +28,16 @@ const pricing: {value:PricingMode; title:string; detail:string}[] = [
  {value:'mixed',title:'Partly paid',detail:'Verified student-domain emails are free; faculty and other attendees pay.'}
 ]
 
-function parseDraft(value: unknown): Theme {
+function parseDraft(value: unknown): DraftTheme {
  if (!value || typeof value !== 'object') throw Error('The theme draft was incomplete. Try again or choose a preset.')
  const t = value as Record<string, unknown>
  const name = typeof t.name === 'string' ? t.name.trim().slice(0,60) : ''
  const {primary,accent,background,foreground} = t
  if (!name || typeof primary !== 'string' || typeof accent !== 'string' || typeof background !== 'string' || typeof foreground !== 'string' || ![primary,accent,background,foreground].every(c=>hex.test(c))) throw Error('The theme draft was incomplete. Try again or choose a preset.')
  const preset=typeof t.preset==='string'&&themes.some(x=>x.preset===t.preset)?t.preset:'festival'
- return {preset,name,primary,accent,background,foreground}
+ const direction=typeof t.direction==='string'?t.direction.trim().slice(0,120):''
+ if(!direction)throw Error('The theme draft was incomplete. Try again or choose a preset.')
+ return {preset,name,primary,accent,background,foreground,direction}
 }
 
 function luminance(hexColor:string) {
@@ -45,30 +49,28 @@ function readable(ink:string,paper:string) {
  return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5 ? ink : (b>.179?'#000000':'#ffffff')
 }
 
-async function logoData(file:File) {
- if (!['image/png','image/jpeg','image/webp'].includes(file.type)) throw Error('Choose a PNG, JPG or WebP logo.')
- if (file.size>4_000_000) throw Error('Choose a logo smaller than 4 MB.')
- const logo=await createImageBitmap(file)
- try {
-  const scale=Math.min(1,320/Math.max(logo.width,logo.height))
-  const canvas=document.createElement('canvas')
-  canvas.width=Math.max(1,Math.round(logo.width*scale))
-  canvas.height=Math.max(1,Math.round(logo.height*scale))
-  const ctx=canvas.getContext('2d')
-  if(!ctx)throw Error('Could not prepare this logo.')
-  ctx.drawImage(logo,0,0,canvas.width,canvas.height)
-  const png=canvas.toDataURL('image/png')
-  const data=png.length<=140000?png:canvas.toDataURL('image/webp',.78)
-  if(!/^data:image\/(png|webp);base64,/.test(data)||data.length>140000)throw Error('This logo is too detailed. Try a smaller image.')
-  return data
- }finally{logo.close()}
+function themeStyles(theme:Theme){
+ return {'--event-primary':theme.primary,'--event-accent':theme.accent,'--event-bg':theme.background,'--event-fg':readable(theme.foreground,theme.background),'--event-btn-fg':readable('#ffffff',theme.primary),'--event-accent-fg':readable('#141414',theme.accent)} as CSSProperties
 }
-
+function ThemePreview({theme,logo,preview,label}:{theme:Theme;logo:string;preview:'page'|'pass';label:string}){
+ return <div className={`event-experience-preview event-experience-preview-${preview}`} data-preset={theme.preset} aria-label={label} style={themeStyles(theme)}>
+  <div className="theme-preview-masthead"><b>CrewPass</b><small>{preview==='page'?'EVENT GUIDE':'ADMISSION'}</small></div>
+  <div className="theme-preview-cover">
+   <i aria-hidden="true" className="event-experience-art"/>
+   {logo&&/* eslint-disable-next-line @next/next/no-img-element */ <img src={logo} alt="Uploaded event logo" width={40} height={40}/>}
+   <small>{preview==='page'?'YOU’RE INVITED':'ENTRY PASS'}</small>
+   <strong>Your event name</strong>
+   <small>Event date · Venue</small>
+  </div>
+  <div className="theme-preview-footer">{preview==='page'?<><span>Event details</span><span className="event-experience-sample">Get my pass</span></>:<><span className="theme-preview-qr" aria-hidden="true"/><span><b>Participant pass</b><small>QR preview only</small></span></>}</div>
+ </div>
+}
 export function EventExperienceFields({api,initial,appearanceOnly=false,creating=false}:{api:Api;initial?:Experience;appearanceOnly?:boolean;creating?:boolean}) {
  const id=useId()
- const [theme,setTheme]=useState(initial?.theme||themes.find(t=>t.preset==='night')!), [draft,setDraft]=useState<(Theme&{sample?:boolean})|null>(null)
+ const [theme,setTheme]=useState(initial?.theme||themes.find(t=>t.preset==='night')!), [drafts,setDrafts]=useState<DraftTheme[]>([]),[draftSample,setDraftSample]=useState(false),[selectedDraft,setSelectedDraft]=useState<string|null>(null)
  const [prompt,setPrompt]=useState(''), [draftError,setDraftError]=useState('')
  const draftRequest=useSingleFlight(),draftBusy=draftRequest.busy
+ const briefRevision=useRef(0),[requestedBrief,setRequestedBrief]=useState('')
  const [logo,setLogo]=useState(initial?.logo||''), [logoBusy,setLogoBusy]=useState(false), [logoError,setLogoError]=useState('')
  const [pricingMode,setPricingMode]=useState<PricingMode>(initial?.pricing?.mode||'free')
  const [gateway,setGateway]=useState<Gateway>(initial?.pricing?.gateway||'razorpay'), [amount,setAmount]=useState(initial?.pricing?.amount?.toString()||''), [studentDomains,setStudentDomains]=useState(initial?.pricing?.studentDomains?.join(', ')||'')
@@ -76,22 +78,21 @@ export function EventExperienceFields({api,initial,appearanceOnly=false,creating
  const logoAttempt=useRef(0)
  const [published,setPublished]=useState(Boolean(initial?.published))
  const [preview,setPreview]=useState<'page'|'pass'>('page')
- const styles={
-  '--event-primary':theme.primary, '--event-accent':theme.accent, '--event-bg':theme.background,
-  '--event-fg':readable(theme.foreground,theme.background), '--event-btn-fg':readable('#ffffff',theme.primary),
-  '--event-accent-fg':readable('#141414',theme.accent)
- } as CSSProperties
- async function draftTheme(){
+ async function draftTheme(more=false){
   const themePrompt=prompt.trim()
-  if(!themePrompt)return
+  if(themePrompt.length<3||(more&&(!drafts.length||drafts.length>=8)))return
   const request=draftRequest.begin()
   if(!request)return
-  setDraftError('');setDraft(null)
+  const revision=briefRevision.current
+  setRequestedBrief(themePrompt);setDraftError('');if(!more){setDrafts([]);setSelectedDraft(null)}
   try{
-   const result=await api('theme_draft',{themePrompt,...(!appearanceOnly?{event:undefined}:{})},request.signal)
-   if(draftRequest.isCurrent(request))setDraft({...parseDraft(result.theme),sample:result.sample===true})
+   const result=await api('theme_draft',{themePrompt,...(more?{previousPalettes:drafts.map(t=>[t.primary,t.accent,t.background])}:{}),...(!appearanceOnly?{event:undefined}:{})},request.signal)
+   if(draftRequest.isCurrent(request)&&revision===briefRevision.current){
+    if(!Array.isArray(result.themes)||result.themes.length!==2)throw Error('Could not generate two theme options. Try again with a clearer brief.')
+    const next=result.themes.map(parseDraft);setDrafts(old=>more?[...old,...next]:next);setDraftSample(result.sample===true)
+   }
   }catch(error){
-   if(draftRequest.isCurrent(request))setDraftError(error instanceof Error?error.message:'Could not draft a theme. The built-in presets still work.')
+   if(draftRequest.isCurrent(request)&&revision===briefRevision.current)setDraftError(error instanceof Error?error.message:'Could not draft a theme. The built-in presets still work.')
   }finally{draftRequest.finish(request)}
  }
  return <div className="event-experience">
@@ -110,7 +111,7 @@ export function EventExperienceFields({api,initial,appearanceOnly=false,creating
    </div>
    <label>Entry gate or arrival instructions<input name="gateLabel" maxLength={120} defaultValue={initial?.gateLabel} placeholder="Gate 2, next to the main auditorium"/></label>
    <div className="event-experience-subheading"><strong>Visual identity</strong><small>{creating?'Add your event logo. A preset theme is selected for you.':'Choose a starting look. Make it yours with a logo or custom colors.'}</small></div>
-   <label>Event logo {creating&&<small>(required)</small>}<input type="file" required={creating&&!logo} aria-busy={logoBusy} aria-describedby={id+'-logo-note'} accept="image/png,image/jpeg,image/webp" ref={fileInput} onChange={async e=>{
+   <label>Event logo {creating&&<small>(required)</small>}<input type="file" required={creating&&!logo} aria-busy={logoBusy} aria-describedby={id+'-logo-note'} accept="image/*,.heic,.heif" ref={fileInput} onChange={async e=>{
     const input=e.currentTarget,file=input.files?.[0]
     if(!file)return
     const attempt=++logoAttempt.current
@@ -124,21 +125,21 @@ export function EventExperienceFields({api,initial,appearanceOnly=false,creating
     }
     finally{if(attempt===logoAttempt.current){input.setCustomValidity('');setLogoBusy(false)}}
    }}/></label>
-   <small id={id+'-logo-note'}>PNG, JPG or WebP up to 4 MB. The image is resized on your device.</small>
+   <small id={id+'-logo-note'}>PNG, JPG, WebP, AVIF or HEIC/HEIF up to 25 MB. Automatically resized on your device.</small>
    {logoBusy&&<small role="status">Preparing your logo.</small>}
    {logoError&&<small role="alert">{logoError}</small>}
    {logo&&<button className="event-experience-clear" type="button" disabled={logoBusy} onClick={()=>{setLogo('');setLogoError('');if(fileInput.current)fileInput.current.value=''}}>Remove logo</button>}
    <input type="hidden" name="logo" value={logo}/>
    <div className="event-experience-swatches" role="group" aria-label="Built-in event themes">
-    {themes.map(t=><button key={t.preset} type="button" aria-pressed={theme.preset===t.preset} onClick={()=>setTheme(t)}>
+    {themes.map(t=><button key={t.preset} type="button" aria-pressed={theme.name===t.name&&theme.primary===t.primary&&theme.accent===t.accent&&theme.background===t.background} onClick={()=>{setTheme(t);setSelectedDraft(null)}}>
      <span aria-hidden="true" className="event-experience-chip" style={{background:t.primary,borderColor:t.accent}}/>{t.name}
     </button>)}
    </div>
    <details>
     <summary>Fine-tune colors</summary>
     <div className="event-experience-colors">
-    <label>Primary color<input type="color" name="primary" value={theme.primary} onChange={e=>setTheme({...theme,primary:e.target.value})}/></label>
-    <label>Accent color<input type="color" name="accent" value={theme.accent} onChange={e=>setTheme({...theme,accent:e.target.value})}/></label>
+    <label>Primary color<input type="color" name="primary" value={theme.primary} onChange={e=>{setTheme({...theme,primary:e.target.value});setSelectedDraft(null)}}/></label>
+    <label>Accent color<input type="color" name="accent" value={theme.accent} onChange={e=>{setTheme({...theme,accent:e.target.value});setSelectedDraft(null)}}/></label>
     </div>
    </details>
    <input type="hidden" name="preset" value={theme.preset}/>
@@ -154,24 +155,30 @@ export function EventExperienceFields({api,initial,appearanceOnly=false,creating
      <button type="button" aria-pressed={preview==='page'} onClick={()=>setPreview('page')}>Event page</button>
      <button type="button" aria-pressed={preview==='pass'} onClick={()=>setPreview('pass')}>Entry pass</button>
     </div>
-    <div className={`event-experience-preview event-experience-preview-${preview}`} aria-label="Event theme preview" style={styles}>
-     {logo&&/* eslint-disable-next-line @next/next/no-img-element */ <img src={logo} alt="Uploaded event logo" width={48} height={48}/>}
-     <small>{preview==='page'?'EVENT PAGE':'ENTRY PASS'} / {theme.name}</small>
-     <strong>Your event name</strong>
-     <span className="event-experience-sample">{preview==='page'?'Get my pass':'Participant pass'}</span>
-     <i aria-hidden="true" className="event-experience-art"/>
-    </div>
+    <ThemePreview theme={theme} logo={logo} preview={preview} label="Event theme preview"/>
    </div>
    <details>
     <summary>Draft a theme with Gemini (optional)</summary>
-    <label>Theme brief<input disabled={draftBusy} value={prompt} maxLength={200} placeholder="Sunrise festival, warm coral, paper textures" onChange={e=>{setPrompt(e.target.value);setDraft(null);setDraftError('')}} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void draftTheme()}}}/></label>
-    <small>Only this brief is sent to Gemini. No logo or guest data is sent. A draft changes nothing until you use it.</small>
-    <button type="button" disabled={draftBusy||!prompt.trim()} onClick={()=>void draftTheme()}>{draftBusy?'Drafting.':'Draft palette'}</button>
+    <label>Theme brief<input value={prompt} maxLength={200} placeholder="Ocean, translucent blue glass, soft seafoam" onChange={e=>{briefRevision.current++;setPrompt(e.target.value);setDrafts([]);setSelectedDraft(null);setDraftError('')}} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void draftTheme(drafts.length>0)}}}/></label>
+    <small>Describe the mood, visual motif and colors. Only this brief and, when generating more, the previous palette colors are sent to Gemini, not your logo or guest data. Nothing changes until you choose a palette.</small>
+    <button type="button" disabled={draftBusy||prompt.trim().length<3||drafts.length>=8} aria-busy={draftBusy} onClick={()=>void draftTheme(drafts.length>0)}>{draftBusy?'Drafting two themes…':drafts.length?'Generate more':'Draft palettes'}</button>
+    {draftBusy&&<p className="event-experience-draft-status" role="status">{prompt.trim()!==requestedBrief?'Your new brief is ready. Wait for the previous draft to finish, then generate again.':'Creating two options. You can keep editing the brief.'}</p>}
     {draftError&&<small role="alert">{draftError}</small>}
-    {draft&&<div className="event-experience-draft">
-     <span>{draft.sample?'Demo sample: ':undefined}{draft.name} <span aria-hidden="true" className="event-experience-chip" style={{background:draft.primary,borderColor:draft.accent}}/></span>
-     <button type="button" onClick={()=>{setTheme(draft);setDraft(null)}}>Use palette</button>
-    </div>}
+    {drafts.length>0&&<section className="event-experience-draft-results" aria-label="Theme options">
+     <div className="event-experience-preview-toolbar"><strong>{draftSample?'Demo samples':'Compare your themes'}</strong><span className="event-experience-visibility-status">Nothing saved yet</span></div>
+     <div className="event-experience-preview-tabs" role="group" aria-label="Theme option preview type">
+      <button type="button" aria-pressed={preview==='page'} onClick={()=>setPreview('page')}>Event page</button>
+      <button type="button" aria-pressed={preview==='pass'} onClick={()=>setPreview('pass')}>Entry pass</button>
+     </div>
+     <div className="event-experience-draft-grid">{drafts.map((draft,i)=><article className="event-experience-draft-card" key={i+':'+draft.name} data-selected={selectedDraft===String(i)}>
+      <div className="event-experience-draft-heading"><small>OPTION {i+1}</small><strong>{draft.name}</strong><p>{draft.direction}</p></div>
+      <ThemePreview theme={draft} logo={logo} preview={preview} label={draft.name+' preview'}/>
+      <div className="event-experience-palette" aria-label="Palette colors">{[draft.primary,draft.accent,draft.background,draft.foreground].map((color,j)=><span key={j} title={color} style={{background:color}}/>)}</div>
+      <button type="button" aria-pressed={selectedDraft===String(i)} aria-label={'Use '+draft.name+' palette'} onClick={()=>{setTheme(draft);setSelectedDraft(String(i))}}>{selectedDraft===String(i)?'Selected':'Use palette'}</button>
+     </article>)}</div>
+     {drafts.length<8?<button type="button" disabled={draftBusy} onClick={()=>void draftTheme(true)}>{draftBusy?'Generating more…':'Generate 2 more options'}</button>:<small>Eight options ready. Change the brief to start a fresh set.</small>}
+    </section>}
+
    </details>
   </fieldset>
   {!appearanceOnly&&<fieldset>

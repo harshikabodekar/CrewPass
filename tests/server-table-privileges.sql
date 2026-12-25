@@ -88,7 +88,7 @@ begin
  insert into public.registrations(id,event,"user",method,consent_at)
  values(pass,e,guest,'any',now()),(pass_multi,multi,guest,'any',now());
  assert (select count(*) from public.lookup_gate_attendees(e,actor,'Test'))=1;
- insert into public.tasks(id,event,title,status) values(task,e,'Fixture task','assigned');
+ insert into public.tasks(id,event,title,status,assignee) values(task,e,'Fixture task','assigned',actor);
  update public.tasks set status='done' where id=task;
  assert (select count(*) from public.state_tasks_page(e,null))=1;
  assert (public.state_task_counts(e,actor)->>'done')='1';

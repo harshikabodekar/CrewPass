@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto'
 import sharp from 'sharp'
 import {admin,demo,insert,rows} from './store'
+import {expenseHistory} from './expense-history'
 
 const bucket='expense-receipts'
 const limit=850_000
@@ -31,12 +32,7 @@ async function image(value:unknown){
 export async function billingAction(b:any,event:string,user:string,role:string){
  if(!billingRoles.some(r=>r===role))throw Error('Access denied')
  const scope=role==='organiser'?{event}:{event,submitted_by:user}
- if(b.action==='expense_list'){
-  const entries=(await rows(table,scope)).sort((a,b)=>b.created_at.localeCompare(a.created_at))
-  return {entries:entries.map(({id,title,team,store_name,amount_paise,created_at,receipt_path,payment_path})=>({
-   id,title,team,store_name,amount_paise,created_at,hasReceipt:!!receipt_path,hasPayment:!!payment_path
-  }))}
- }
+ if(b.action==='expense_list')return expenseHistory(b,event,user,role)
  if(b.action==='expense_photo'){
   const kind:ImageKind=b.kind
   if(kind!=='receipt'&&kind!=='payment')throw Error('Invalid attachment type')

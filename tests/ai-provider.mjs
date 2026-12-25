@@ -26,8 +26,8 @@ const members=[{user:'fixture-person-real-id',name:'Mira',team:'Stage',email:'fi
 const emit=(output,usageMetadata)=>Response.json({candidates:[{content:{role:'model',parts:[{text:typeof output==='string'?output:JSON.stringify(output)}]}}],usageMetadata})
 const statusResponse=status=>Response.json({error:{code:status,status:'UNAVAILABLE',message:'FIXTURE_RAW_DIAGNOSTIC'}},{status})
 function setFlag(value,t){
- const prev=Object.fromEntries(['CREWPASS_LIVE_AI_ENABLED','GEMINI_API_KEY','GEMINI_MODEL'].map(k=>[k,process.env[k]]))
- process.env.CREWPASS_LIVE_AI_ENABLED=value;process.env.GEMINI_API_KEY='fixture-key';process.env.GEMINI_MODEL='fixture-model'
+ const prev=Object.fromEntries(['CREWPASS_LIVE_AI_ENABLED','CREWPASS_LIVE_AI_SCOPE','GEMINI_API_KEY','GEMINI_MODEL'].map(k=>[k,process.env[k]]))
+ process.env.CREWPASS_LIVE_AI_ENABLED=value;process.env.CREWPASS_LIVE_AI_SCOPE='all';process.env.GEMINI_API_KEY='fixture-key';process.env.GEMINI_MODEL='fixture-model'
  t.after(()=>{for(const [k,v] of Object.entries(prev)){if(v===undefined)delete process.env[k];else process.env[k]=v}})
 }
 function mock(t,respond){
@@ -122,13 +122,79 @@ test('plan and voice require valid task JSON, bounded fields and UTC-convertible
 })
 test('nudge canonical text ignores unknown model data and valid theme only sends theme brief',async t=>{
  setFlag('1',t)
- const theme={name:'Blue stage',preset:'night',primary:'#112233',accent:'#334455',background:'#456789',foreground:'#FFFFFF'}
- const outputs=[{style:'brief'},{style:'friendly',answer:'untrusted prose'},theme,{...theme,primary:'not-a-color'}]
+ const theme={name:'Blue stage',preset:'night',primary:'#112233',accent:'#334455',background:'#456789',foreground:'#FFFFFF',direction:'Deep blue stage lighting.'}
+ const other={name:'Daylight theater',preset:'minimal',primary:'#24566F',accent:'#DEB887',background:'#F4F7FA',foreground:'#172738',direction:'Airy blue and warm highlights.'}
+ const outputs=[{style:'brief'},{style:'friendly',answer:'untrusted prose'},{themes:[theme,other]},{themes:[{...theme,primary:'not-a-color'},other]}]
  const calls=mock(t,i=>emit(outputs[i-1]))
  const delayed=[{...tasks[0],status:'stuck'}];const {suggest}=make();const draft=makeTheme().themeDraft
  assert.equal((await suggest({action:'nudge',id:tasks[0].id},event,delayed,members)).answer,'Can you share an update on Sound check?')
  await assert.rejects(()=>suggest({action:'nudge',id:tasks[0].id},event,delayed,members),{code:'ai_invalid_draft'})
- assert.deepEqual((await draft('Blue theater','fixture')).theme,theme)
+ const pair=await draft('Blue theater','fixture')
+ assert.deepEqual(pair.themes,[theme,other]);assert.deepEqual(pair.theme,theme)
  assert.deepEqual(JSON.parse(calls[2].body.contents[0].parts[0].text),{themeBrief:'Blue theater'})
  await assert.rejects(()=>draft('Blue theater','fixture'),{code:'ai_invalid_draft'})
+})
+
+test('theme-only staging rejects all other provider operations before transport',async t=>{
+ setFlag('1',t)
+ const prior=process.env.CREWPASS_LIVE_AI_SCOPE
+ process.env.CREWPASS_LIVE_AI_SCOPE='theme-only'
+ t.after(()=>{if(prior===undefined)delete process.env.CREWPASS_LIVE_AI_SCOPE;else process.env.CREWPASS_LIVE_AI_SCOPE=prior})
+ const calls=mock(t,()=>emit({themes:[{name:'Glass sunrise',preset:'sunrise',primary:'#7542EB',accent:'#D9FC54',background:'#15102A',foreground:'#FFFFFF',direction:'Soft sunbeams on dark glass.'},{name:'Morning mist',preset:'minimal',primary:'#B55238',accent:'#FDDCBA',background:'#FCF0DE',foreground:'#403025',direction:'Light warm mist.'}]}))
+ for(const operation of ['ask','plan','voice','nudge'])await assert.rejects(()=>provider.providerJson(operation,'Fixture',{}),{code:'ai_disabled'})
+ assert.equal(calls.length,0)
+ assert.equal(provider.liveAiEnabled('theme_draft'),true)
+ const result=await makeTheme().themeDraft('Glass sunrise')
+ assert.equal(result.themes.length,2);assert.equal(result.themes[0].name,'Glass sunrise')
+ assert.equal(calls.length,1)
+})
+
+test('theme drafts require two distinct relevant options, reject malformed or duplicate responses, correct text contrast',async t=>{
+ setFlag('1',t)
+ const a={name:'Sea glass',preset:'minimal',primary:'#006699',accent:'#8ADCCC',background:'#F0F8FF',foreground:'#FFFFFF',direction:'Seafoam and transparent ocean glass.'}
+ const b={name:'Midnight tide',preset:'night',primary:'#124F70',accent:'#61D6CC',background:'#082638',foreground:'#FFFFFF',direction:'Deep blue ocean and moonlit teal.'}
+ const outputs=[{themes:[a,b]},{themes:[a,a]},{themes:[a,{...b,background:a.background}]},{themes:[a]},{themes:[a,{...b,direction:'<script>bad</script>'}]},a]
+ const calls=mock(t,i=>emit(outputs[i-1]))
+ const draft=makeTheme().themeDraft
+ const value=await draft('ocean')
+ assert.equal(value.themes.length,2);assert.equal(value.themes[0].foreground,'#000000')
+ assert.equal(value.themes[1].name,'Midnight tide')
+ assert.deepEqual(JSON.parse(calls[0].body.contents[0].parts[0].text),{themeBrief:'ocean'})
+ assert.equal(calls.length,1)
+ for(let i=0;i<5;i++)await assert.rejects(()=>draft('ocean'),{code:'ai_invalid_draft'})
+ assert.equal(calls.length,6)
+})
+
+test('two-palette theme tolerates a 5-second provider response while other AI retains its short deadline',async t=>{
+ setFlag('1',t)
+ const calls=mock(t,()=>new Promise(resolve=>setTimeout(()=>resolve(emit({themes:[]})),5100)))
+ const start=performance.now()
+ assert.deepEqual(await provider.providerJson('theme','Two design palettes',{themeBrief:'Ocean'}),{themes:[]})
+ assert.ok(performance.now()-start>=4900)
+ assert.ok(performance.now()-start<12000)
+ assert.equal(calls.length,1)
+})
+
+test('additional theme pairs preserve request privacy and reject repeated palettes',async t=>{
+ setFlag('1',t)
+ const a={name:'Coastal glass',preset:'minimal',primary:'#0077B6',accent:'#48CAE4',background:'#F0F8FF',foreground:'#03045E',direction:'Light coastal blue.'}
+ const b={name:'Abyss',preset:'night',primary:'#0096C7',accent:'#90E0EF',background:'#03045E',foreground:'#FFFFFF',direction:'Deep sea blues.'}
+ const prior=[['#ff0000','#ffaa00','#ffffcc'],['#000000','#ff55aa','#222222']]
+ const calls=mock(t,i=>emit({themes:i===1?[a,b]:[{...a,primary:prior[0][0],accent:prior[0][1],background:prior[0][2]},b]}))
+ const draft=makeTheme().themeDraft
+ assert.equal((await draft('Ocean','fixture',undefined,prior)).themes.length,2)
+ assert.deepEqual(JSON.parse(calls[0].body.contents[0].parts[0].text),{themeBrief:'Ocean',previousPalettes:prior})
+ await assert.rejects(()=>draft('Ocean','fixture',undefined,prior),{code:'ai_similar_theme'})
+ const {normalizeAiInput}=await import('../lib/ai-request.mjs')
+ assert.deepEqual(normalizeAiInput({action:'theme_draft',themePrompt:' Ocean ',previousPalettes:prior}),{themePrompt:'Ocean',previousPalettes:prior})
+ assert.throws(()=>normalizeAiInput({action:'theme_draft',themePrompt:'Ocean',previousPalettes:[['#000000','injected text','#000000']]}),{code:'invalid_ai_input'})
+ assert.throws(()=>normalizeAiInput({action:'theme_draft',themePrompt:'Ocean',previousPalettes:Array(7).fill(prior[0])}),{code:'invalid_ai_input'})
+ const samples=[]
+ for(let i=0;i<4;i++){
+  const next=await makeTheme(true).themeDraft('Ocean',undefined,undefined,samples)
+  assert.equal(next.themes.length,2)
+  samples.push(...next.themes.map(x=>[x.primary,x.accent,x.background]))
+ }
+ assert.equal(new Set(samples.map(x=>x.join(','))).size,8)
+ assert.equal(calls.length,2)
 })

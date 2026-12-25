@@ -110,7 +110,7 @@ export async function suggest(b:Row,ev:Row,tasks:Row[],people:Row[],onUsage?:AiU
  const target=action==='nudge'?tasks.find(t=>t.id===b.id&&(t.status==='stuck'||t.status!=='done'&&Date.parse(t.due_at)<Date.now())):undefined
  if(action==='nudge'&&!target)throw new AiError(400,'ai_no_delayed_task','This task is no longer delayed.')
  if(demo)return safeSample(action,text,ev,tasks,people,target)
- if(!liveAiEnabled())throw new AiError(503,'ai_disabled','AI is turned off. You can still continue manually.')
+ if(!liveAiEnabled(b.action))throw new AiError(503,'ai_disabled','AI is turned off. You can still continue manually.')
  if(action==='ask'){
   const relevant=splitRelevant(text,tasks,people)
   if(!relevant.length)return {answer:fallback}
