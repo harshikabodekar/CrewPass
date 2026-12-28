@@ -15,10 +15,11 @@ import {modeForEvent,participantLoginHint,participantLoginBlock} from '../lib/re
 import {createStateRefresh,stateDelayMs,stateMinIntervalMs,stateRealtimeTables} from '../lib/state-refresh.mjs'
 import {EventUpdates,UpdateComposer} from './event-updates'
 import {AcceptOrganizerInvite,OrganizerInvites} from './organizer-invites'
+import {InviteLinks} from './invite-links'
 import {clearOrganizerInvite,readOrganizerInvite} from '../lib/organizer-invite-link.mjs'
 import {SpecialInvites,GuestInviteNotice,readGuestInvite,forgetGuestInvite} from './special-invites'
 import {festivalDays} from '../lib/admission-days.mjs'
-import {clearCrewOAuthInvite,crewInviteFromUrl,crewOAuthRedirect,restoreCrewOAuthInvite,revalidateRejectedSession,authFailureMessage} from '../lib/auth.mjs'
+import {clearCrewOAuthInvite,crewInviteFromUrl,crewOAuthRedirect,restoreCrewOAuthInvite,revalidateRejectedSession,authFailureMessage,pastedInviteUrl} from '../lib/auth.mjs'
 import {loginRoles,roleName,roleIntent,Timeline,type Slot} from './role-ui'
 import {LandingIntro,DashTop,Metrics,Destinations,FocusQueue,NavigationIcons} from './dashboards'
 const workspaceLoading=()=> <p role='status' className='workspace-loading'>Loading this section...</p>
@@ -90,6 +91,7 @@ export default function Home(){
  const [stateIssue,setStateIssue]=useState('')
  const [askFailure,setAskFailure]=useState<{text:string;message:string}|null>(null)
  const authResolved=useRef(false)
+ const authUserId=useRef('')
  const [authMode,setAuthMode]=useState<'login'|'signup'|null>(null),[authReady,setAuthReady]=useState(false)
  const [resendAt,setResendAt]=useState(0),[otpClock,setOtpClock]=useState(0)
  const authFlight=useRef(false)
@@ -108,6 +110,10 @@ export default function Home(){
  const [teamsRevision,refreshTeams]=useState(0)
  const [guestInvite,setGuestInvite]=useState(''),[guestValid,setGuestValid]=useState(false)
  const inviteRef=useRef('')
+ const [crewInviteToken,setCrewInviteToken]=useState('')
+ const [pastedInvite,setPastedInvite]=useState('')
+ const [pasteIssue,setPasteIssue]=useState('')
+ const eventListRefresh=useRef<ReturnType<typeof createStateRefresh>|null>(null)
  const [helpTarget,setHelpTarget]=useState('')
  const [helpLink,setHelpLink]=useState('')
  const [organizerInvite,setOrganizerInvite]=useState<{event:string;invite:string}|null>(null)
@@ -127,6 +133,14 @@ export default function Home(){
  const active=tasks.find(t=>t.id===selected),late=tasks.filter(t=>t.status==='stuck'||t.status!=='done'&&Date.parse(t.due_at)<Date.now())
  const notes=[...tasks.filter(t=>t.assignee===data.user&&t.status==='assigned').map(t=>({task:t.id,body:'Assigned to you · '+t.title})),...messages.filter(m=>m.author!==data.user&&(manager||tasks.some(t=>t.id===m.task&&t.assignee===data.user))).reverse()]
  function reloadState(){return refreshState.current?.refreshNow()??Promise.resolve()}
+ function refreshMyEvents(){return eventListRefresh.current?.refreshNow()??Promise.resolve()}
+ function openPastedInvite(e:React.FormEvent<HTMLFormElement>){
+  e.preventDefault()
+  const url=pastedInviteUrl(pastedInvite,location.href)
+  if(!url){setPasteIssue('Paste the complete CrewPass invitation link from your organizer.');return}
+  setPasteIssue('');location.assign(url)
+ }
+ const inviteEntry=<form onSubmit={openPastedInvite} className="settings-actions"><label>Have an invitation?<input type="url" value={pastedInvite} onChange={e=>{setPastedInvite(e.target.value);setPasteIssue('')}} placeholder="Paste your full invitation link" required maxLength={1000}/></label><button type="submit" className="soft">Open invitation</button>{pasteIssue&&<p role="alert">{pasteIssue}</p>}</form>
  async function api(action:string,body:R={},signal?:AbortSignal){
   const release=writes.has(action)?refreshState.current?.pause():undefined
   const engine=refreshState.current
@@ -207,11 +221,11 @@ export default function Home(){
   }finally{ai.finish(request)}
  }
  function open(name=''){modalRef.current=name;clearAiView();if(name==='Profile'){setAvatarDraft(null);setAvatarBusy(false)}O(name);F('')}
- function choose(id:string){setHelpTarget('');setHelpLink('');J('');inviteRef.current='';setGuestInvite('');setGuestValid(false);V(id);B('Dashboard');D({});L('All');open();history.replaceState(null,'',id?'/?event='+id:'/')}
+ function choose(id:string){setHelpTarget('');setHelpLink('');J('');setCrewInviteToken('');inviteRef.current='';setGuestInvite('');setGuestValid(false);V(id);B('Dashboard');D({});L('All');open();history.replaceState(null,'',id?'/?event='+id:'/')}
  useEffect(()=>{
   const restored=restoreCrewOAuthInvite(location.href,sessionStorage)
   if(restored.href!==location.href)history.replaceState(null,'',restored.pathname+restored.search+restored.hash)
-  const p=restored.searchParams;const help=p.get('help')||'';if(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(help))setHelpLink(help);V(p.get('event')||'');J(p.get('join')||'');if(p.get('join')==='guest'){inviteRef.current=readGuestInvite(new URL(location.href));setGuestInvite(inviteRef.current)}
+  const p=restored.searchParams;const help=p.get('help')||'';if(/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(help))setHelpLink(help);V(p.get('event')||'');J(p.get('join')||'');setCrewInviteToken(crewInviteFromUrl(restored.href)?.crewInvite||'');if(p.get('join')==='guest'){inviteRef.current=readGuestInvite(new URL(location.href));setGuestInvite(inviteRef.current)}
   function checkOrganizerInvite(){
    const result=readOrganizerInvite(location.href,sessionStorage)
    setOrganizerInvite(result.pending)
@@ -250,6 +264,9 @@ export default function Home(){
  useEffect(()=>{
   if(!client)return
   const sub=client.auth.onAuthStateChange((event,s)=>{
+   const uid=s?.user.id||''
+   if(authUserId.current&&uid!==authUserId.current){D({});M({});E([]);Y(false);B('Dashboard')}
+   authUserId.current=uid
    authResolved.current=true;setSessionIssue('');T(s?.access_token||'');setAuthReady(true)
    if(!s){D({});M({});E([]);Y(false);if(event!=='INITIAL_SESSION'){H('');setAuthMode(null)}}
   })
@@ -264,22 +281,32 @@ export default function Home(){
   else void readWithinDeadline(()=>client.auth.getSession(),attempt.signal).then(({data,error})=>{
    if(attempt.signal.aborted||authResolved.current)return
    if(error){setSessionIssue(message());return}
-   authResolved.current=true;setSessionIssue('');T(data.session?.access_token||'');setAuthReady(true)
+   authUserId.current=data.session?.user.id||'';authResolved.current=true;setSessionIssue('');T(data.session?.access_token||'');setAuthReady(true)
   }).catch(()=>{if(!attempt.signal.aborted&&!authResolved.current)setSessionIssue(message())})
   return ()=>attempt.abort()
  },[client,authReady,sessionAttempt])
  useEffect(()=>{
   if(!token){setListIssue('');return}
-  const attempt=new AbortController()
+  let live=true
   setListIssue('')
-  if(!navigator.onLine)setListIssue(connectionMessage())
-  else void readWithinDeadline(signal=>api('list',{},signal),attempt.signal).then(x=>{
-   if(attempt.signal.aborted)return
-   if(!Array.isArray(x.events))throw new Error('Missing event list')
-   E(x.events);M(x.me||{});Y(true)
-   if(!event&&x.events.length){const preferred=x.events.find((e:R)=>x.memberships?.some((m:R)=>m.event===e.id&&m.status==='approved'&&m.role===intent));V((preferred||x.events[0]).id)}
-  }).catch(error=>{if(!attempt.signal.aborted)setListIssue(requestMessage(error,'Could not load your events. Please try again.'))})
-  return ()=>attempt.abort()
+  const engine=createStateRefresh({
+   refresh:async(signal:AbortSignal)=>{
+    if(!navigator.onLine)throw new TypeError('Offline')
+    const x=await readWithinDeadline(active=>api('list',{},active),signal)
+    if(!live||signal.aborted)return
+    if(!Array.isArray(x.events))throw Error('Missing event list')
+    E(x.events);M(x.me||{});Y(true);setListIssue('')
+    if(!event&&x.events.length){const preferred=x.events.find((e:R)=>x.memberships?.some((m:R)=>m.event===e.id&&m.status==='approved'&&m.role===intent));V((preferred||x.events[0]).id)}
+   },
+   delay:()=>demo?10000:60000,minInterval:()=>5000,
+   visible:()=>document.visibilityState!=='hidden',
+   onError:error=>{if(live)setListIssue(requestMessage(error,'Could not load your events. Please try again.'))}
+  })
+  eventListRefresh.current=engine
+  void engine.trigger()
+  const focus=()=>void engine.trigger(true),visibility=()=>void engine.visibilityChanged()
+  window.addEventListener('focus',focus);window.addEventListener('pageshow',focus);document.addEventListener('visibilitychange',visibility)
+  return ()=>{live=false;engine.stop();if(eventListRefresh.current===engine)eventListRefresh.current=null;window.removeEventListener('focus',focus);window.removeEventListener('pageshow',focus);document.removeEventListener('visibilitychange',visibility)}
  },[token,event,listAttempt])
  useEffect(()=>{
   const offline=()=>{
@@ -340,7 +367,7 @@ export default function Home(){
   document.addEventListener('keydown',handle)
   return()=>{document.removeEventListener('keydown',handle);root.style.overflow=previousOverflow;if(prior?.isConnected)prior.focus({preventScroll:true})}
  },[modal])
- const save=(action:string,v:R={})=>work(async()=>{const x=await api(action,v);if(x.id)choose(x.id);else{await reloadState();open()}})
+ const save=(action:string,v:R={})=>work(async()=>{const x=await api(action,v);if(x.id)choose(x.id);else{await reloadState();if(action==='join'||action==='register')await refreshMyEvents().catch(()=>{});open()}})
  const profile=<><label>Full name and surname<input name="name" defaultValue={me.full_name} required placeholder="Aditi Sen"/></label><label>Phone number<input type="tel" name="phone" defaultValue={me.phone} required placeholder="+91…"/></label></>
  const leads=members.filter(m=>m.role==='lead'),myTasks=tasks.filter(t=>t.assignee===data.user)
  const guestPath=link==='guest'
@@ -512,6 +539,7 @@ export default function Home(){
  <button className="primary" disabled={busy||!authReady||!client||(!email&&participantInviteFlow&&!currentParticipantPolicy)}>{email?'Verify code':'Email me a code'}<ArrowRight/></button>
  {!url&&<small>Live email sign-in is not connected here.</small>}
  </Form>{email&&<button className="soft" type="button" disabled={busy||resendIn>0} onClick={()=>void sendCode(email)}>{resendIn>0?'Resend code in '+resendIn+'s':'Resend code'}</button>}<button className="auth-back" type="button" disabled={busy} onClick={()=>{F('');if(email){H('');setResendAt(0)}else setAuthMode(null)}}>{email?'Change email':'Back'}</button></>}
+ {!email&&!organizerInvite&&!crewInviteFlow&&!participantInviteFlow&&inviteEntry}
  {!email&&intent==='attendee'&&<small>Email-code sign-in is required to get a participant pass.</small>}
  {!email&&intent!=='attendee'&&!participantInviteFlow&&<button className="soft" type="button" disabled={busy||!authReady||!client||!intent} onClick={()=>work(async()=>{
   if(!authReady||!client)return
@@ -538,15 +566,16 @@ export default function Home(){
  {listIssue&&<section className="signin-strip request-recovery"><p role="alert">{listIssue}</p><button type="button" className="soft" onClick={()=>retryList(v=>v+1)}>Retry event list</button></section>}
  {stateIssue&&(!listIssue||ready)&&<section className="signin-strip request-recovery"><p role="alert">{stateIssue}</p><button type="button" className="soft" onClick={()=>void reloadState().catch(()=>{})}>Retry event data</button></section>}
  {((!ready&&!listIssue)||(waitingForEventRole&&!stateIssue)||(!role&&!listIssue&&!stateIssue)||(role&&intent&&role!==intent))&&<section className="signin-strip session-state" role="status"><div>{(!ready||(waitingForEventRole&&!error))?<p>Loading your workspace.</p>:!role?<p>{data.member?.status==='pending'?'Waiting for organizer approval.':crewInviteFlow?(ev?'Request to join this event below.':'This event invitation is unavailable. Ask the organizer for a new link.'):'Open an event invitation or create an event to begin.'}</p>:null}{role&&intent&&role!==intent&&<small>You selected {roleName(intent)}. Your access for this event stays {roleName(role)}.</small>}</div></section>}
- {ready&&<div className="row picker"><select aria-label="Choose event" value={event} onChange={e=>choose(e.target.value)}>{!events.length&&<option>Your events</option>}{events.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select>{canCreateEvent&&<button onClick={()=>open('Create event')}><Plus/>New event</button>}</div>}
+ {ready&&me.email&&<small className="muted">Signed in as {me.email}. Use this same verified email in your installed app.</small>}
+ {ready&&<div className="row picker"><select aria-label="Choose event" value={event} onChange={e=>choose(e.target.value)}>{!events.length&&<option>Your events</option>}{events.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select>{canCreateEvent&&<button onClick={()=>open('Create event')}><Plus/>New event</button>}<button type="button" className="soft" onClick={()=>void refreshMyEvents().catch(()=>retryList(v=>v+1))}>Refresh my events</button><button type="button" className="soft" onClick={()=>open('Open invitation')}>Open invitation</button></div>}
  {ev&&<section data-pass-ready={role==="attendee"&&data.registered?"yes":undefined} className={ev.experience?.theme?'hero branded-event':'hero'} style={ev.experience?.theme?({'--brand-primary':ev.experience.theme.primary,'--brand-bg':ev.experience.theme.background,'--brand-accent':ev.experience.theme.accent} as CSSProperties):undefined}><div className="art" aria-hidden="true"/><div className="relative">{ev.experience?.logo&&<img className="event-brand-logo" src={ev.experience.logo} width="64" height="64" alt=""/>}<small>{roleName(role)||'Event'} · {new Date(ev.date).toLocaleDateString('en-IN',{weekday:'long'})}</small><h1>{ev.name}</h1><div className="actions"><span><CalendarDays/>{new Date(ev.date).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}</span><span><MapPin/>{ev.venue}</span></div></div>
  {role==='attendee'&&!joiningCrew&&data.user&&<a className="hero-pass-link" href="#entry-pass"><Ticket aria-hidden="true"/>{data.registered?'My entry pass':'Get your pass'}<ArrowRight aria-hidden="true"/></a>}
  {crew&&<div className="progress"><div className="row"><b>{doneCount} / {totalCount} tasks done</b><span>{members.length} {org?'event':'visible'} crew</span></div><progress aria-label="Event task completion" max={totalCount||1} value={doneCount}/></div>}</section>}
  {!ev&&ready&&!event&&<section className="panel narrow"><h2>{intent?(roleName(intent)+' dashboard'):'Your events'}</h2><p>{!intent||intent==='organiser'?'Create an event or open an invitation link.':'Open the event invitation to access your workspace.'}</p>{(!intent||intent==='organiser')&&<button className="primary" onClick={()=>open('Create event')}>Create event</button>}</section>}
  {ev&&role==='attendee'&&<section className="dashboard participant-dashboard" aria-label="Participant workspace"><DashTop label="Event guide" title="Participant dashboard" description="Check session times and find your venue."/><div className="participant-layout" data-has-pass={data.registered?"yes":undefined}>{data.registered&&<div id="entry-pass" className="participant-pass" tabIndex={-1}><Pass api={api} key={event+token}/></div>}<div className="participant-program"><EventUpdates items={data.updates||[]}/><Timeline slots={data.schedule||[]}/>{data.registered&&<WorkshopBookings slots={data.schedule||[]} bookings={data.bookings||[]} change={(slot,op)=>save('workshop_change',{slot,op})} busy={busy}/>}</div></div></section>}
  {ev&&data.user&&!crew&&(data.registered?null:data.member?.status==='pending'?<section className="panel narrow"><b>Waiting for organizer approval</b><p>{roleName(data.member.role)} · {data.member.team}</p></section>:<section id={joiningCrew?undefined:'entry-pass'} className={joiningCrew?"panel narrow":"panel narrow capture-shell"}><h2>{joiningCrew?'Join the crew':'Get your pass'}</h2>
- {joiningCrew?<Form submit={v=>save('join',{...v,requestedRole:requestedCrewRole})}>{profile}<label>Team to join<select name="team" required defaultValue=""><option value="">Choose a team</option>{teamOpts}</select></label><small>Requesting to join as {requestedCrewRole==='lead'?'a lead':'a coordinator'}. The organizer approves your request.</small><button className="primary">Request to join</button></Form>:<>{!demo&&<small>Attendee passes require email-code login, even if you use Google for crew access.</small>}{data.registrationBlock?<p role="status">{data.registrationBlock}</p>:data.inviteRequired&&!guestPath?<p role="status">Registration is invite-only. Ask the organizer for a guest invitation link.</p>:<>{guestPath&&<GuestInviteNotice key={event+guestInvite+token} api={api} invite={guestInvite} onValidity={setGuestValid}/>}<Selfie key={event+token} name={me.full_name} save={guestPath?async(action,body)=>{if(!guestValid)return;await work(async()=>{await api(action,{...body,invite:guestInvite});forgetGuestInvite(event);await reloadState();open()})}:save} busy={busy||(guestPath&&!guestValid)} days={guestPath?[]:festivalDays(ev.date,ev.experience?.endDate)}/>{guestPath&&ev.experience?.endDate&&<small>This invite covers all event days.</small>}</>}</>}
- {!guestPath&&!participantInviteFlow&&<button onClick={()=>J(joiningCrew?'attendee':'crew')}>{joiningCrew?'Register as participant':'Join the crew'}</button>}</section>)}
+ {joiningCrew?(crewInviteToken?<Form submit={v=>save('join',{...v,requestedRole:requestedCrewRole,crewInvite:crewInviteToken})}>{profile}<label>Crew invitation<input readOnly required value="Invitation link attached"/></label><label>Team to join<select name="team" required defaultValue=""><option value="">Choose a team</option>{teamOpts}</select></label><small>Requesting to join as {requestedCrewRole==='lead'?'a lead':'a coordinator'}. The organizer approves your request.</small><button className="primary">Request to join</button></Form>:<><p role="status">A valid invitation link is required to join the crew. Ask the organizer for a fresh link, then open it here.</p>{inviteEntry}</>):<>{!demo&&<small>Attendee passes require email-code login, even if you use Google for crew access.</small>}{data.registrationBlock?<p role="status">{data.registrationBlock}</p>:data.inviteRequired&&!guestPath?<p role="status">Registration is invite-only. Ask the organizer for a guest invitation link.</p>:<>{guestPath&&<GuestInviteNotice key={event+guestInvite+token} api={api} invite={guestInvite} onValidity={setGuestValid}/>}<Selfie key={event+token} name={me.full_name} save={guestPath?async(action,body)=>{if(!guestValid)return;await work(async()=>{await api(action,{...body,invite:guestInvite});forgetGuestInvite(event);await reloadState();await refreshMyEvents().catch(()=>{});open()})}:save} busy={busy||(guestPath&&!guestValid)} days={guestPath?[]:festivalDays(ev.date,ev.experience?.endDate)}/>{guestPath&&ev.experience?.endDate&&<small>This invite covers all event days.</small>}</>}</>}
+ {!guestPath&&!participantInviteFlow&&!crewInviteFlow&&!joiningCrew&&<button onClick={()=>open('Open invitation')}>Have a crew invitation?</button>}</section>)}
  {crew&&tab==='Dashboard'&&<EventUpdates items={data.updates||[]}/>}
  {crew&&<>
      {tab==='Dashboard'&&(org?<section className="dashboard organizer-dashboard" aria-label="Organizer workspace">
@@ -620,14 +649,15 @@ export default function Home(){
  {modal==='Set event time'&&org&&<Form submit={v=>work(async()=>{await api('event_time_save',v);E((await api('list')).events);open();setSaved('Event time updated.')})}><label>Event start time (IST)<input type="time" name="startTime" required defaultValue={ev?.start_time?.slice(0,5)||''}/></label><button className="primary" disabled={busy}>Save event time</button></Form>}
  {modal==='Publish an update'&&org&&<UpdateComposer api={api} teams={teamChoices} slots={(data.schedule||[]).filter((s:R)=>s.capacity)} done={()=>{open();setSaved('Event update published.');void reloadState().catch(()=>{})}}/>}
  {modal==='Clone event template'&&org&&<Form submit={v=>save('clone_event',v)}><p>Copies the theme, teams, and schedule. The new event starts private and free; no attendees, accounts, passes, tasks or payment records are copied.</p><label>New event name<input name="title" required maxLength={120} defaultValue={ev?.name+' (copy)'}/></label><label>New start date<input type="date" name="date" required/></label><button className="primary" disabled={busy}>Clone event template</button></Form>}
- {modal==='Co-organizers'&&org&&ev?.owner&&<OrganizerInvites key={event+token} api={api} event={event}/>}
- {modal==='Special guest invites'&&org&&<SpecialInvites key={event} api={api} event={event}/>}
+ {modal==='Open invitation'&&inviteEntry}
+ {modal==='Co-organizers'&&org&&ev?.owner&&<OrganizerInvites key={event+token} api={api} event={event} eventName={ev?.name}/>}
+ {modal==='Special guest invites'&&org&&<SpecialInvites key={event} api={api} event={event} eventName={ev?.name}/>}
  {modal==='Event appearance'&&org&&ev&&<Form submit={v=>work(async()=>{await api('event_appearance_save',v);E((await api('list')).events);open();setSaved('Event appearance saved.')})}><EventExperienceFields key={token+':'+event+':'+role} api={api} initial={ev.experience} appearanceOnly/><button className="primary" disabled={busy}>Save event appearance</button></Form>}
  {modal==='Registration access'&&org&&ev&&<Form submit={v=>work(async()=>{await api('registration_access_save',v);E((await api('list')).events);await reloadState();open();setSaved('Registration access updated.')})}><RegistrationAccessFields key={event} initial={{accessMode:currentAccess,domains:ev.allowed_email_domains}}/><p>Changing this applies to new registrations. Existing passes still work.</p><button className="primary" disabled={busy}>Save registration access</button></Form>}
  {modal==='Create event'&&<Form submit={v=>createEventAttempt.start(v,sendCreateEvent,acceptCreatedEvent)}><fieldset disabled={busy||createEventAttempt.phase!=='idle'} style={{border:0,padding:0,margin:0,minWidth:0}}><label>Full name<input name="name" defaultValue={me.full_name} required maxLength={120} autoComplete="name"/></label><EventPhone initial={me.phone}/><label>Event name<input required maxLength={120} name="title"/></label><label>Event date<input required type="date" name="date"/></label><label>Event start time (IST)<input required type="time" name="startTime"/></label><label>Venue<input required maxLength={120} name="venue"/></label><label>Event teams (optional, comma-separated)<input name="teamNames" maxLength={1800} placeholder="Design, Stage, Hospitality"/></label><RegistrationAccessFields/><EventExperienceFields key={token+':'+event+':'+role} api={api} creating/><button className="primary" disabled={busy||createEventAttempt.phase!=='idle'} aria-busy={createEventAttempt.phase==='sending'}>{createEventAttempt.phase==='sending'?'Creating event…':'Create event'}</button></fieldset>{createEventAttempt.error&&<p role="alert">{createEventAttempt.error}</p>}{createEventAttempt.phase==='recheck'&&<div className="request-recovery"><p role="status">Event creation could not be confirmed. Retry the same request to check its result.</p><button type="button" className="soft" onClick={()=>createEventAttempt.retry(sendCreateEvent,acceptCreatedEvent)}>Recheck event creation</button></div>}</Form>}
  {modal==='Invite people'&&org&&<div className="invite-link-actions">{ev?.owner&&<button type="button" className="soft" onClick={()=>open('Co-organizers')}><Users aria-hidden="true"/>Invite co-organizer</button>}{ev?.experience?.published&&<><a href={'/events/'+encodeURIComponent(event)}>View public event page</a><button onClick={()=>work(async()=>{await navigator.clipboard.writeText(location.origin+'/events/'+encodeURIComponent(event));Q({copied:'public'})})}><Copy/>{answer.copied==='public'?'Copied':'Copy public event link'}</button></>}
  {currentAccess==='invite'&&<button onClick={()=>open('Special guest invites')}>Create an attendee invite</button>}
- {(currentAccess==='invite'?['lead','coordinator']:['lead','coordinator','attendee']).map(x=><button key={x} onClick={()=>work(async()=>{await navigator.clipboard.writeText(location.origin+'/?event='+event+'&join='+x);Q({copied:x})})}><Copy/>{answer.copied===x?'Copied':'Copy'} {x==='attendee'?'participant':x} link</button>)}</div>}
+ <InviteLinks key={event+token} event={event} eventName={ev?.name} inviteOnly={currentAccess==='invite'} api={api}/></div>}
  {modal==='Team help'&&crew&&!demo&&<TeamHelp key={token+':'+event+':'+helpTarget} api={api} target={helpTarget||undefined}/>}
  {modal==='Notifications'&&<>{!demo&&<button type="button" onClick={()=>openTeamHelp()}>Team help requests</button>}{!notes.length?<p>{pages.next('messages')?'No updates in the loaded list.':'No notifications yet.'}</p>:notes.map((n,i)=><button key={i} onClick={()=>{S(n.task);open('Task details')}}>{n.body}</button>)}{pageControl('messages')}</>}
  {modal==='Task details'&&active&&<><h3>{active.title}</h3>{!demo&&active.status==='stuck'&&<button type="button" onClick={()=>openTeamHelp(active.id)}>View help request</button>}<p>{active.description}</p><p>{active.team} · {when(active.due_at)} · {active.status}</p>

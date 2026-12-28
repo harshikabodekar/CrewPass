@@ -9,9 +9,9 @@ async function api(role,action,args={},expect=200){
 }
 event=(await api(0,'create',{...fixtureEventFields,...profile,title:'Team tracking fixture',venue:'Test Hall',date:'2030-03-01',methods:['any'],teamNames:'Design, Stage, design'})).id
 assert.deepEqual((await api(0,'list')).events.find(x=>x.id===event).teams,['Core','Design','Stage'])
-await api(1,'join',{...profile,requestedRole:'lead',team:'Unlisted'},400)
+await api(1,'join',{...profile,requestedRole:'lead',team:'Unlisted',crewInvite:(await api(0,'crew_invite_link',{role:'lead'})).token},400)
 async function request(n,role,team){
- await api(n,'join',{...profile,requestedRole:role,team})
+ await api(n,'join',{...profile,requestedRole:role,team,crewInvite:(await api(0,'crew_invite_link',{role})).token})
  const r=(await api(n,'state')).member
  assert.equal(r.status,'pending');assert.equal(r.role,role);assert.equal(r.team,team)
  await api(n,'team_progress',{},400)

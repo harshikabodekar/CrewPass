@@ -20,7 +20,7 @@ async function user(label){
  }
  event=(await api(org,'create',{title:'Isolated team QA',name:'Synthetic Owner',phoneCountry:'IN',phoneLocal:'9876543210',description:'Fixture',logo:'data:image/png;base64,'+readFileSync('public/crewpass-ticket-mark.png').toString('base64'),date:'2030-01-05',startTime:'09:30',venue:'Test Hall',accessMode:'any',teamNames:'Stage, Design',requestId:randomUUID()})).id
  for(const [actor,role,team] of [[lead,'lead','Stage'],[coord,'coordinator','Stage'],[other,'coordinator','Design']]){
-  await api(actor,'join',{name:'Synthetic '+team,phone:'9876543210',requestedRole:role,team})
+  await api(actor,'join',{crewInvite:(await api(org,'crew_invite_link',{role})).token,name:'Synthetic '+team,phone:'9876543210',requestedRole:role,team})
   const pending=(await api(actor,'state')).member;assert.equal(pending.status,'pending')
   await api(org,'approve',{id:pending.id,role,team,designation:role})
  }

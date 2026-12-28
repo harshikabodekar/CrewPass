@@ -1,5 +1,6 @@
 'use client'
 import {useEffect,useState} from 'react'
+import {InviteEmail} from './invite-email'
 
 type Invoke=(action:string,body?:Record<string,unknown>)=>Promise<any>
 type GuestInvite={id:string,title:string,expires_at:string,max_uses:number,uses:number,revoked_at?:string}
@@ -30,7 +31,7 @@ export function GuestInviteNotice({api,invite,onValidity}:{api:Invoke,invite:str
  },[invite])
  return <section className="panel" aria-live="polite"><b>{error?'Guest invite unavailable':name?'Guest invite: '+name:'Checking your guest invite…'}</b><p>{error||'Finish the normal email and selfie check. This invitation is for attendee entry only and does not change the ticket price or provide crew access.'}</p></section>
 }
-export function SpecialInvites({api,event}:{api:Invoke,event:string}){
+export function SpecialInvites({api,event,eventName}:{api:Invoke,event:string;eventName?:string}){
  const [items,I]=useState<GuestInvite[]>([]),[url,U]=useState(''),[error,E]=useState(''),[status,S]=useState(''),[busy,B]=useState(false)
  const refresh=async()=>I((await api('guest_invite_list')).invites)
  useEffect(()=>{void refresh().catch(e=>E(errorMessage(e)))},[event])
@@ -48,7 +49,7 @@ export function SpecialInvites({api,event}:{api:Invoke,event:string}){
    <button className="primary" disabled={busy}>Generate guest link</button>
   </form>
   {url&&<div className="panel"><label>Copy this private link now<input readOnly value={url} onFocus={e=>e.target.select()}/></label>
-   <button type="button" onClick={()=>void handle(async()=>{await navigator.clipboard.writeText(url);S('Guest link copied.')})}>Copy guest link</button></div>}
+   <button type="button" onClick={()=>void handle(async()=>{await navigator.clipboard.writeText(url);S('Guest link copied.')})}>Copy guest link</button><InviteEmail key={url} role="guest" eventName={eventName} link={url}/></div>}
   {error&&<p role="alert">{error}</p>}{status&&<p role="status">{status}</p>}
   <h3>Guest invites</h3>
   {!items.length&&<p>No guest invites yet.</p>}

@@ -29,7 +29,7 @@ assert.ok(Object.keys(outsider.experience).every(k=>['accessMode','endDate','the
 assert.ok(!(await api(4,'state',{event})).member)
 assert.match((await api(4,'state',{event})).registrationBlock,/approved college or organization/)
 assert.equal((await fetch(new URL('/events/'+event,url))).status,404)
-await api(1,'join',{event,requestedRole:'lead',team:'Design',name:'Test Lead',phone:'9876543210'})
+await api(1,'join',{event,crewInvite:(await api(0,'crew_invite_link',{event,role:'lead'})).token,requestedRole:'lead',team:'Design',name:'Test Lead',phone:'9876543210'})
 assert.ok(!(await view(1)).allowed_email_domains)
 const pending=(await api(0,'state',{event})).directory.find(m=>m.user==='demo1')
 assert.equal(pending.status,'pending')

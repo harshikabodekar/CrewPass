@@ -1,5 +1,6 @@
 'use client'
 import {useEffect,useRef,useState,type FormEvent} from 'react'
+import {InviteEmail} from './invite-email'
 import {organizerInviteLink} from '../lib/organizer-invite-link.mjs'
 
 type Api=(action:string,body?:Record<string,unknown>,signal?:AbortSignal)=>Promise<any>
@@ -7,8 +8,8 @@ type Invite={id:string;email:string;active:boolean;expiresAt:string}
 type Pending={event:string;invite:string}
 const problem=(error:unknown)=>error instanceof Error?error.message:'Could not complete the request. Try again.'
 
-export function OrganizerInvites({event,api}:{event:string;api:Api}){
- const [items,setItems]=useState<Invite[]>([]),[link,setLink]=useState(''),[busy,setBusy]=useState(false)
+export function OrganizerInvites({event,api,eventName}:{event:string;api:Api;eventName?:string}){
+ const [items,setItems]=useState<Invite[]>([]),[link,setLink]=useState(''),[boundEmail,setBoundEmail]=useState(''),[busy,setBusy]=useState(false)
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[confirm,setConfirm]=useState('')
  const flight=useRef(false)
  const latest=useRef(api);latest.current=api
@@ -29,7 +30,7 @@ export function OrganizerInvites({event,api}:{event:string;api:Api}){
   const email=String(new FormData(form).get('inviteEmail')??'')
   run(async()=>{
    const x=await latest.current('organizer_invite_create',{event,email})
-   setLink(organizerInviteLink(location.origin,event,x.token))
+   setBoundEmail(email.trim());setLink(organizerInviteLink(location.origin,event,x.token))
    form.reset()
    await load()
   })
@@ -41,7 +42,7 @@ export function OrganizerInvites({event,api}:{event:string;api:Api}){
    <button className="primary" disabled={busy}>Create invite link</button>
   </form>
   {link&&<><label>Invite link<input readOnly value={link} onFocus={e=>e.currentTarget.select()}/></label>
-   <button type="button" onClick={()=>run(async()=>{await navigator.clipboard.writeText(link);setNotice('Link copied. Share it privately with your teammate.')})}>Copy invite link</button></>}
+   <button type="button" onClick={()=>run(async()=>{await navigator.clipboard.writeText(link);setNotice('Link copied. Share it privately with your teammate.')})}>Copy invite link</button><InviteEmail key={link} role="co-organizer" eventName={eventName} link={link} boundEmail={boundEmail}/></>}
   {error&&<><p role="alert">{error}</p><button type="button" disabled={busy} onClick={()=>run(()=>load())}>Refresh invite list</button></>}
   {notice&&<p role="status">{notice}</p>}
   {items.length>0&&<h3>Co-organizer access</h3>}

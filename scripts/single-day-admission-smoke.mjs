@@ -19,7 +19,7 @@ for(const [delta,expected] of [[1,'not today'],[0,'admitted'],[-1,'expired']]){
  const date=istDay(Date.now()+delta*86_400_000)
  const {id:event}=await api(0,'create',{...fixtureEventFields,...profile,title:'Gate date QA '+randomUUID(),venue:'QA hall',date,methods:['any'],teamNames:'Gate'})
  for(const [actor,role] of [[3,'gate'],[1,'lead']]){
-  await api(actor,'join',{event,...profile})
+  await api(actor,'join',{event,...profile,crewInvite:(await api(0,'crew_invite_link',{event,role:'coordinator'})).token})
   const {member}=await api(actor,'state',{event})
   await api(0,'approve',{event,id:member.id,role,team:'Gate',designation:role})
  }

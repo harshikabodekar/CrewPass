@@ -35,6 +35,7 @@ jobs:
           curl --retry 20 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:3000/api/demo-health > /dev/null
           node scripts/browser.mjs
           node scripts/responsive-role-browser.mjs
+          node scripts/invite-membership-browser.mjs
           node scripts/local-security-browser.mjs
           node scripts/event-creation-recovery-browser.mjs
           node scripts/expense-history-browser.mjs

@@ -58,7 +58,7 @@ async function main(){
  const org=await passwordUser('load-organizer');
  const {id:event}=await api(org,'create',{name:'Synthetic Organizer',phoneCountry:'IN',phoneLocal:'9876543210',description:'Synthetic isolated performance test',logo:'data:image/png;base64,'+readFileSync('public/crewpass-ticket-mark.png').toString('base64'),startTime:'09:30',title:'Synthetic Load '+suffix,venue:'Local QA',date,accessMode:'any',teamNames:'Gate'});
  const gate=await passwordUser('load-gate');
- await api(gate,'join',{event,name:'Synthetic Gate',phone:'0000000000',team:'Gate'});
+ await api(gate,'join',{event,crewInvite:(await api(org,'crew_invite_link',{event,role:'coordinator'})).token,name:'Synthetic Gate',phone:'0000000000',team:'Gate'});
  const pending=(await api(gate,'state',{event})).member;
  await api(org,'approve',{event,id:pending.id,role:'gate',team:'Gate',designation:'Synthetic Gate'});
  let total=0;

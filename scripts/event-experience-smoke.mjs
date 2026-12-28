@@ -32,7 +32,7 @@ await api(0,'event_appearance_save',{event,description:'Updated event details',g
 const updated=(await api(0,'list',{event})).events.find(e=>e.id===event)
 assert.equal(updated.experience.published,false);assert.equal(updated.experience.publicSchedule,true)
 assert.equal(updated.experience.endDate,tomorrow);assert.equal(updated.experience.pricing.mode,'free')
-await api(3,'join',{event,name:'Test Scanner',phone:'1111111111'})
+await api(3,'join',{event,crewInvite:(await api(0,'crew_invite_link',{event,role:'coordinator'})).token,name:'Test Scanner',phone:'1111111111'})
 const pending=(await api(3,'state',{event})).member
 assert.equal(pending.role,'coordinator')
 await api(0,'approve',{event,id:pending.id,role:'gate',team:'Entry',designation:'Scanner'})

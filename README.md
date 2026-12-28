@@ -33,6 +33,8 @@ CrewPass treats these as one operational problem. An organizer publishes the eve
 
 Additional workflows include multi-day admissions, private guest invitations, capacity-limited workshops with waitlists, event templates, opt-in phone notifications and responsive light/dark dashboards. Expenses track records and evidence; CrewPass does not process payments.
 
+**Invitations and accounts.** Organizers generate signed, role-bound crew invitation links (valid for seven days); a valid link is required to request crew access, and an organizer still approves each request. Existing approved and pending members retain their membership. Older unsigned crew links must be regenerated. Organizer and special guest invitations keep their own restrictions; attendees follow the organizer's registration policy. Invitation email drafts support editing the recipient, subject and message, then opening Gmail or the device's email app for sending; no automatic email delivery or added OTP quota usage. The authenticated account's event list refreshes when the app regains focus and periodically while open. Use the same verified email and the same CrewPass deployment on every device; a phone number is a contact field, not a reason to merge identities.
+
 ## AI engineering
 
 CrewPass deliberately separates **probabilistic generation** from **deterministic operations**. The model is a bounded collaborator, not an administrator.

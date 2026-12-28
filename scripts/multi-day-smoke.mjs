@@ -13,7 +13,7 @@ const api=async(role,action,body,expected=200)=>{
 const today=istDay(),tomorrow=istDay(Date.now()+86_400_000)
 const profiles={name:'Multi Day Tester',phone:'0000000000'}
 const {id:event}=await api(0,'create',{...fixtureEventFields,...profiles,title:'Synthetic Weekend',venue:'Studio A',date:today,endDate:tomorrow,methods:['any'],teamNames:'Gate'})
-await api(3,'join',{...profiles,event})
+await api(3,'join',{...profiles,event,crewInvite:(await api(0,'crew_invite_link',{event,role:'coordinator'})).token})
 const {member}=await api(3,'state',{event})
 await api(0,'approve',{event,id:member.id,role:'gate',team:'Gate',designation:'Gate'})
 const image='data:image/jpeg;base64,'+(await sharp({create:{width:10,height:10,channels:3,background:'lime'}}).jpeg().toBuffer()).toString('base64')

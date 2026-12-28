@@ -51,7 +51,7 @@ if(mode==='prepare'){
  const {id:event}=await api('demo0','create',{...profile,title,venue:'Synthetic Test Hall',date:istDay(),methods:['any'],teamNames:'Gate'})
  const gate=['demo2','demo3','demo5']
  for(const actor of gate){
-  await api(actor,'join',{event,...profile})
+  await api(actor,'join',{event,...profile,crewInvite:(await api('demo0','crew_invite_link',{event,role:'coordinator'})).token})
   const pending=await api(actor,'state',{event})
   await api('demo0','approve',{event,id:pending.member.id,role:'gate',team:'Gate',designation:'Synthetic Gate'})
  }

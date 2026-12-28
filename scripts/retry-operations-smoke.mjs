@@ -23,7 +23,7 @@ async function api(user,action,body,expected=200){
 const profile={name:'Synthetic Retry Operator',phone:'0000000000'}
 const {id:event}=await api('demo0','create',{...fixtureEventFields,...profile,title:'Batch 2 Retry QA',venue:'Fictional venue',date:istDay(),startTime:'10:00',accessMode:'any',teamNames:'Gate'})
 for(const [user,role] of [['demo3','gate'],['demo1','lead']]){
- await api(user,'join',{...profile,event})
+ await api(user,'join',{...profile,event,crewInvite:(await api('demo0','crew_invite_link',{event,role:'coordinator'})).token})
  const {member}=await api(user,'state',{event})
  await api('demo0','approve',{event,id:member.id,role,team:'Gate',designation:'Fixture '+role})
 }

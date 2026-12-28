@@ -11,7 +11,7 @@ const api=async(role,action,data={},expect=200)=>{
 }
 const profile={name:'Test Person',phone:'0000000000'}
 const {id:event}=await api(0,'create',{...fixtureEventFields,...profile,title:randomUUID(),venue:'Hall',date:istDay(),startTime:'09:30',methods:['any'],teamNames:'Gate, Stage'})
-await api(3,'join',{event,...profile})
+await api(3,'join',{event,...profile,crewInvite:(await api(0,'crew_invite_link',{event,role:'coordinator'})).token})
 const pending=await api(3,'state',{event})
 assert.ok(!pending.directory)
 const grant={event,id:pending.member.id,role:'gate',team:'Gate',designation:'Scanner'}

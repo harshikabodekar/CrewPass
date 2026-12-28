@@ -1,5 +1,6 @@
 import {admin,gateAttempt,saveTaskComment,RetryConflict,cloneEventTemplate,crewMemberships,scopedCrewMemberships,crewEventSummary,canReadCrewTask,crewProfiles,demo,insert,key,rows,stateRowsPage,stateTaskCounts,InvalidStateCursor,update,withRequestStore} from '../../lib/store'
 import {issueEventPass,verify} from '../../lib/pass.mjs'
+import {issueCrewInvite,verifyCrewInvite} from '../../lib/crew-invite.mjs'
 import {suggest} from '../../lib/ai'
 import {themeDraft} from '../../lib/theme-draft'
 import {ApiRateError,reserveApiRate,isJourneyAction,journeyContext} from '../../lib/api-rate-limit.mjs'
@@ -200,9 +201,16 @@ async function run(b:any,user:string,email:string,context?:{profiles:Record<stri
  const fromTeams=(candidate:unknown)=>{check(typeof candidate==='string','Choose a team');const found=teamChoices.find(t=>sameTeam(t,candidate));check(found,'Choose one of the event teams');return found}
  const member=mine.find(m=>m.event===event)
  if(['guest_invite_create','guest_invite_list','guest_invite_revoke','guest_invite_check'].includes(action))return guestInviteAction(b,event,user,member?.status==='approved'?member.role:'',Boolean(member))
+ if(action==='crew_invite_link'){
+  if(member?.status!=='approved'||member.role!=='organiser')throw new RequestInputError(403,'invite_forbidden','Only an organizer can create crew invitations.')
+  const requested=b.role
+  if(requested!=='lead'&&requested!=='coordinator')throw new RequestInputError(400,'invite_role_invalid','Choose lead or coordinator.')
+  return {token:issueCrewInvite(event,requested,key())}
+ }
  if(action==='join'){
   check(!member,'You already joined')
   const requested=b.requestedRole==='lead'?'lead':'coordinator'
+  if(!verifyCrewInvite(b.crewInvite,event,requested,key()))throw new RequestInputError(403,'crew_invite_required','A valid crew invitation link is required. Ask the organizer for a new link.')
   const team=fromTeams(b.team||(!b.requestedRole?'Core':''))
   await profile(true)
   await insert('memberships',[{user,event,role:requested,status:'pending',designation:requested==='lead'?'Lead':'Coordinator',team}])
